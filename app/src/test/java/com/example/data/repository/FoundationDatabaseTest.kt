@@ -1,0 +1,249 @@
+package com.example.data.repository
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AdminPreferences
+import com.example.data.local.FoundationDatabase
+import com.example.data.model.AidContribution
+import com.example.data.model.Donation
+import com.example.data.model.Member
+import com.example.ui.components.aggregateAidContributions
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class FoundationDatabaseTest {
+
+  private lateinit var db: FoundationDatabase
+  private lateinit var repository: FoundationRepository
+  private lateinit var prefsFile: File
+
+  @Before
+  fun setUp() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    db = Room.inMemoryDatabaseBuilder(context, FoundationDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    prefsFile = File.createTempFile("test_admin_prefs", ".preferences_pb", context.cacheDir)
+    val dataStore = PreferenceDataStoreFactory.create(produceFile = { prefsFile })
+    repository = FoundationRepository(db.foundationDao(), AdminPreferences(dataStore))
+  }
+
+  @After
+  fun tearDown() {
+    db.close()
+    prefsFile.delete()
+  }
+
+  @Test
+  fun `ensureSeeded loads all 27 CSV members donations and default host meeting`() = runTest {
+    repository.ensureSeeded()
+    repository.ensureSeeded()
+
+    val members = repository.observeMembers().first()
+    val donations = repository.observeDonations().first()
+    val meetings = repository.observeMeetings().first()
+
+    assertEquals(27, members.size)
+    assertEquals("MEM-001", members.first().memberCode)
+    assertEquals("আর এস ইব্রাহিম", members.first().fullName)
+    assertEquals(50000L, members.first().totalDonationBdt)
+    assertEquals("MEM-013", members[12].memberCode)
+    assertEquals("সাহেদ আলম", members[12].fullName)
+    assertEquals("MEM-027", members.last().memberCode)
+    assertEquals("মুজিবুর রহমান ফরহাদ", members.last().fullName)
+
+    assertEquals(2, donations.size)
+    assertEquals(85000L, donations.sumOf { it.amountBdt })
+
+    assertEquals(1, meetings.size)
+    val participants = repository.observeMeetingParticipants(meetings.first().id).first()
+    assertEquals(1, participants.size)
+    assertTrue(participants.first().isHost)
+    assertEquals("এডমিন (সঞ্চালক)", participants.first().displayName)
+  }
+
+  @Test
+  fun `general mode blocks writes and admin mode unlocks CRUD with PIN`() = runTest {
+    repository.ensureSeeded()
+    assertFalse(repository.isAdminMode.first())
+
+    val blockedResult =
+      repository.createMember(
+        Member(
+          memberCode = "MEM-028",
+          fullName = "টেস্ট সদস্য",
+          country = "UAE",
+          phone = "+971500000000",
+          villageArea = "হীরাপাড়া",
+        )
+      )
+    assertTrue(blockedResult.isFailure)
+    assertEquals(27, repository.observeMembers().first().size)
+
+    assertFalse(repository.unlockAdmin("0000"))
+    assertFalse(repository.isAdminMode.first())
+
+    assertTrue(repository.unlockAdmin("2026"))
+    assertTrue(repository.isAdminMode.first())
+
+    val createdId =
+      repository.createMember(
+        Member(
+          memberCode = "MEM-028",
+          fullName = "নতুন প্রবাসী সদস্য",
+          fatherName = "আবুল কালাম",
+          houseName = "হীরাপাড়া বাড়ি",
+          role = "সিনিয়র সদস্য (Senior Member)",
+          country = "Qatar",
+          city = "দোহা",
+          phone = "+97450001111",
+          villageArea = "হীরাপাড়া, সন্দ্বীপ",
+          totalDonationBdt = 10000L,
+        )
+      ).getOrThrow()
+
+    var members = repository.observeMembers().first()
+    assertEquals(28, members.size)
+    val inserted = members.first { it.id == createdId }
+    assertEquals("MEM-028", inserted.memberCode)
+
+    repository.updateMember(inserted.copy(fullName = "সংশোধিত প্রবাসী সদস্য")).getOrThrow()
+    members = repository.observeMembers().first()
+    assertEquals("সংশোধিত প্রবাসী সদস্য", members.first { it.id == createdId }.fullName)
+
+    repository.deleteMember(createdId).getOrThrow()
+    assertEquals(27, repository.observeMembers().first().size)
+
+    repository.lockAdmin()
+    assertFalse(repository.isAdminMode.first())
+  }
+
+  @Test
+  fun `meeting room has default admin host and admin can add and manage members`() = runTest {
+    repository.ensureSeeded()
+    val members = repository.observeMembers().first()
+    val meeting = repository.observeMeetings().first().first()
+
+    // General mode cannot add members to meeting room
+    val blockedAdd = repository.addMembersToMeeting(meeting.id, members.take(2))
+    assertTrue(blockedAdd.isFailure)
+
+    // Unlock Admin
+    assertTrue(repository.unlockAdmin("2026"))
+    val addedCount = repository.addMembersToMeeting(meeting.id, members.take(2)).getOrThrow()
+    assertEquals(2, addedCount)
+
+    // Duplicate add adds 0
+    val dupCount = repository.addMembersToMeeting(meeting.id, members.take(2)).getOrThrow()
+    assertEquals(0, dupCount)
+
+    var participants = repository.observeMeetingParticipants(meeting.id).first()
+    assertEquals(3, participants.size)
+    val host = participants.first { it.isHost }
+    val memberParticipant = participants.first { !it.isHost }
+
+    // Default host cannot be removed
+    val removeHost = repository.removeParticipantFromMeeting(meeting.id, host)
+    assertTrue(removeHost.isFailure)
+
+    // Admin can mute/unmute, pin, and remove non-host members
+    repository.toggleParticipantMute(memberParticipant).getOrThrow()
+    repository.pinParticipant(meeting.id, memberParticipant.id, true).getOrThrow()
+    repository.removeParticipantFromMeeting(meeting.id, memberParticipant).getOrThrow()
+
+    participants = repository.observeMeetingParticipants(meeting.id).first()
+    assertEquals(2, participants.size)
+  }
+
+  @Test
+  fun `adding and deleting member donation syncs member totalDonationBdt`() = runTest {
+    repository.ensureSeeded()
+    assertTrue(repository.unlockAdmin("2026"))
+
+    val targetBefore = repository.observeMembers().first().first { it.memberCode == "MEM-002" }
+    assertEquals(0L, targetBefore.totalDonationBdt)
+
+    val donationId =
+      repository.createDonation(
+        Donation(
+          memberCode = "MEM-002",
+          donorName = targetBefore.fullName,
+          amountBdt = 15000L,
+          category = "monthly_subscription",
+          paymentMethod = "বিকাশ",
+          dateLabel = "২০২৬-১১-১৭",
+          status = "verified",
+        )
+      ).getOrThrow()
+
+    val targetAfterAdd = repository.observeMembers().first().first { it.memberCode == "MEM-002" }
+    assertEquals(15000L, targetAfterAdd.totalDonationBdt)
+
+    // Deleting donation syncs member total back to 0
+    repository.deleteDonation(donationId).getOrThrow()
+    val targetAfterDelete = repository.observeMembers().first().first { it.memberCode == "MEM-002" }
+    assertEquals(0L, targetAfterDelete.totalDonationBdt)
+  }
+
+  @Test
+  fun `ongoing and disbursed aid columns have member contributions and admin can add more`() = runTest {
+    repository.ensureSeeded()
+
+    val aidCases = repository.observeAidCases().first()
+    val ongoing = aidCases.filter { it.status != "disbursed" }
+    val completed = aidCases.filter { it.status == "disbursed" }
+    assertEquals(2, ongoing.size)
+    assertEquals(2, completed.size)
+
+    val contributions = repository.observeAidContributions().first()
+    val ongoingContribs = contributions.filter { c -> ongoing.any { it.id == c.aidCaseId } }
+    val completedContribs = contributions.filter { c -> completed.any { it.id == c.aidCaseId } }
+    assertTrue(ongoingContribs.isNotEmpty())
+    assertTrue(completedContribs.isNotEmpty())
+
+    // General mode cannot add contribution
+    val blocked =
+      repository.addAidContribution(
+        AidContribution(
+          aidCaseId = ongoing.first().id,
+          memberCode = "MEM-005",
+          memberName = "আবু সুফিয়ান",
+          amountBdt = 5000L,
+        )
+      )
+    assertTrue(blocked.isFailure)
+
+    // Admin can add contribution and aggregation includes it
+    assertTrue(repository.unlockAdmin("2026"))
+    val newId =
+      repository.addAidContribution(
+        AidContribution(
+          aidCaseId = ongoing.first().id,
+          memberCode = "MEM-005",
+          memberName = "আবু সুফিয়ান",
+          amountBdt = 5000L,
+        )
+      ).getOrThrow()
+
+    val updatedOngoingContribs =
+      repository.observeAidContributions().first().filter { c -> ongoing.any { it.id == c.aidCaseId } }
+    val aggregated = aggregateAidContributions(updatedOngoingContribs)
+    assertTrue(aggregated.any { it.memberCode == "MEM-005" && it.totalAmountBdt == 5000L })
+
+    repository.deleteAidContribution(newId).getOrThrow()
+  }
+}

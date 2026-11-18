@@ -1,0 +1,1155 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PendingActions
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.model.AidCase
+import com.example.data.model.AidContribution
+import com.example.data.model.Donation
+import com.example.data.model.FoundationLabels
+import com.example.data.model.Member
+import com.example.ui.UiState
+import com.example.ui.components.ChartJewelPalette
+import com.example.ui.components.DonationReceiptPreviewDialog
+import com.example.ui.components.MemberAidContributionChartCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val OngoingGradient = listOf(Color(0xFFD97706), Color(0xFFEA580C))
+private val OngoingAccent = Color(0xFFD97706)
+private val CompletedGradient = listOf(Color(0xFF059669), Color(0xFF0D9488))
+private val CompletedAccent = Color(0xFF059669)
+
+@Composable
+fun AidCasesScreen(
+  aidCasesState: UiState<List<AidCase>>,
+  aidContributionsState: UiState<List<AidContribution>>,
+  members: List<Member>,
+  isAdmin: Boolean,
+  isBusy: Boolean,
+  onAddAidCase: (AidCase, () -> Unit) -> Unit,
+  onApproveAidCase: (Long) -> Unit,
+  onDisburseAidCase: (Long, Long, () -> Unit) -> Unit,
+  onDeleteAidCase: (Long) -> Unit,
+  onAddAidContribution: (AidContribution, () -> Unit) -> Unit,
+  onDeleteAidContribution: (Long) -> Unit,
+  onExportPdfReport: () -> Unit = {},
+) {
+  var activeColumnTab by remember { mutableStateOf("both") } // "both", "ongoing", "completed"
+  var showAddSheet by remember { mutableStateOf(false) }
+  var disburseTarget by remember { mutableStateOf<AidCase?>(null) }
+  var deleteTarget by remember { mutableStateOf<AidCase?>(null) }
+  var addContributionTarget by remember { mutableStateOf<AidCase?>(null) }
+  var receiptTarget by remember { mutableStateOf<Pair<AidCase, AidContribution>?>(null) }
+
+  val cases = (aidCasesState as? UiState.Success)?.data.orEmpty()
+  val allContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
+
+  val ongoingCases = remember(cases) { cases.filter { it.status != "disbursed" } }
+  val completedCases = remember(cases) { cases.filter { it.status == "disbursed" } }
+
+  val ongoingIds = remember(ongoingCases) { ongoingCases.map { it.id }.toSet() }
+  val completedIds = remember(completedCases) { completedCases.map { it.id }.toSet() }
+
+  val ongoingContributions =
+    remember(allContributions, ongoingIds) { allContributions.filter { it.aidCaseId in ongoingIds } }
+  val completedContributions =
+    remember(allContributions, completedIds) { allContributions.filter { it.aidCaseId in completedIds } }
+
+  val totalOngoingCollected = ongoingContributions.sumOf { it.amountBdt }
+  val totalOngoingTarget = ongoingCases.sumOf { it.requestedAmountBdt }
+  val totalDisbursedAmount = completedCases.sumOf { it.disbursedAmountBdt }
+
+  val contributionsByCase =
+    remember(allContributions) { allContributions.groupBy { it.aidCaseId } }
+
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val isTwoColumnWide = maxWidth >= 700.dp
+
+    when (aidCasesState) {
+      is UiState.Loading -> {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          CircularProgressIndicator()
+        }
+      }
+      is UiState.Error -> {
+        EmptyStateCard(
+          icon = Icons.Filled.VolunteerActivism,
+          title = "সহায়তা তথ্য লোড করা যায়নি",
+          subtitle = aidCasesState.message,
+        )
+      }
+      is UiState.Success -> {
+        Column(modifier = Modifier.fillMaxSize()) {
+          // Colorful Dual-Column Summary Header
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              // Ongoing Summary Pill Card
+              Card(
+                modifier =
+                  Modifier.weight(1f)
+                    .clickable { if (!isTwoColumnWide) activeColumnTab = "ongoing" }
+                    .testTag("aid_summary_ongoing_card"),
+                shape = RoundedCornerShape(18.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .background(Brush.linearGradient(OngoingGradient))
+                      .padding(14.dp),
+                ) {
+                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Icon(
+                        Icons.Filled.PendingActions,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Text(
+                        text = "চলমান সহায়তা (${ongoingCases.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    Text(
+                      text = FoundationLabels.formatBdt(totalOngoingCollected),
+                      style = MaterialTheme.typography.titleLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = Color.White,
+                    )
+                    Text(
+                      text = "লক্ষ্য: ${FoundationLabels.formatBdt(totalOngoingTarget)}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color.White.copy(alpha = 0.88f),
+                    )
+                  }
+                }
+              }
+
+              // Disbursed / Completed Summary Pill Card
+              Card(
+                modifier =
+                  Modifier.weight(1f)
+                    .clickable { if (!isTwoColumnWide) activeColumnTab = "completed" }
+                    .testTag("aid_summary_completed_card"),
+                shape = RoundedCornerShape(18.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .background(Brush.linearGradient(CompletedGradient))
+                      .padding(14.dp),
+                ) {
+                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Text(
+                        text = "বিতরণ সম্পূর্ণ (${completedCases.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    Text(
+                      text = FoundationLabels.formatBdt(totalDisbursedAmount),
+                      style = MaterialTheme.typography.titleLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = Color.White,
+                    )
+                    Text(
+                      text = "${completedContributions.size} টি সদস্য অবদান",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color.White.copy(alpha = 0.88f),
+                    )
+                  }
+                }
+              }
+            }
+
+            if (isAdmin) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Button(
+                  onClick = { showAddSheet = true },
+                  modifier = Modifier.weight(1f).height(46.dp).testTag("add_aid_case_button"),
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("নতুন সহায়তা আবেদন")
+                }
+                OutlinedButton(
+                  onClick = onExportPdfReport,
+                  modifier = Modifier.height(46.dp).testTag("aid_pdf_export_btn"),
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("PDF")
+                }
+              }
+            }
+
+            // Compact phone Column Selector (Both / Ongoing Column / Completed Column)
+            if (!isTwoColumnWide) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                listOf(
+                  "both" to "উভয় কলাম",
+                  "ongoing" to "চলমান (${ongoingCases.size})",
+                  "completed" to "বিতরণ সম্পূর্ণ (${completedCases.size})",
+                ).forEach { (key, label) ->
+                  FilterChip(
+                    selected = activeColumnTab == key,
+                    onClick = { activeColumnTab = key },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("aid_column_tab_$key"),
+                  )
+                }
+              }
+            }
+          }
+
+          // Main Content: Adaptive Side-by-Side 2 Columns on Wide Screens, Stacked/Tabbed Columns on Phones
+          if (isTwoColumnWide) {
+            Row(
+              modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+              horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+              // LEFT COLUMN: চলমান সহায়তা
+              LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxSize().testTag("aid_ongoing_column"),
+                contentPadding = PaddingValues(bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                item {
+                  MemberAidContributionChartCard(
+                    title = "চলমান সহায়তা — সদস্য চার্ট",
+                    subtitle = "চলমান কার্যক্রমে কে কত সহায়তা করেছেন",
+                    badgeText = "${ongoingCases.size} টি চলমান",
+                    headerGradient = OngoingGradient,
+                    accentColor = OngoingAccent,
+                    contributions = ongoingContributions,
+                    testTag = "ongoing_aid_member_chart",
+                  )
+                }
+                if (ongoingCases.isEmpty()) {
+                  item {
+                    EmptyColumnNotice(text = "বর্তমানে কোনো চলমান সহায়তা কার্যক্রম নেই।")
+                  }
+                } else {
+                  items(ongoingCases, key = { it.id }) { aid ->
+                    AidCaseCard(
+                      aidCase = aid,
+                      contributions = contributionsByCase[aid.id].orEmpty(),
+                      isAdmin = isAdmin,
+                      isBusy = isBusy,
+                      onApprove = { onApproveAidCase(aid.id) },
+                      onDisburse = { disburseTarget = aid },
+                      onDelete = { deleteTarget = aid },
+                      onAddMemberContribution = { addContributionTarget = aid },
+                      onDeleteContribution = onDeleteAidContribution,
+                      onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                    )
+                  }
+                }
+              }
+
+              // RIGHT COLUMN: বিতরণ সম্পূর্ণ সহায়তা
+              LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxSize().testTag("aid_completed_column"),
+                contentPadding = PaddingValues(bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                item {
+                  MemberAidContributionChartCard(
+                    title = "বিতরণ সম্পূর্ণ — সদস্য চার্ট",
+                    subtitle = "সম্পন্ন সহায়তায় কে কত অবদান রেখেছেন",
+                    badgeText = "${completedCases.size} টি সম্পন্ন",
+                    headerGradient = CompletedGradient,
+                    accentColor = CompletedAccent,
+                    contributions = completedContributions,
+                    testTag = "completed_aid_member_chart",
+                  )
+                }
+                if (completedCases.isEmpty()) {
+                  item {
+                    EmptyColumnNotice(text = "এখনো কোনো বিতরণ সম্পূর্ণ সহায়তা রেকর্ড নেই।")
+                  }
+                } else {
+                  items(completedCases, key = { it.id }) { aid ->
+                    AidCaseCard(
+                      aidCase = aid,
+                      contributions = contributionsByCase[aid.id].orEmpty(),
+                      isAdmin = isAdmin,
+                      isBusy = isBusy,
+                      onApprove = { onApproveAidCase(aid.id) },
+                      onDisburse = { disburseTarget = aid },
+                      onDelete = { deleteTarget = aid },
+                      onAddMemberContribution = { addContributionTarget = aid },
+                      onDeleteContribution = onDeleteAidContribution,
+                      onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                    )
+                  }
+                }
+              }
+            }
+          } else {
+            LazyColumn(
+              modifier = Modifier.fillMaxSize(),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 92.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              if (activeColumnTab == "both" || activeColumnTab == "ongoing") {
+                item(key = "ongoing_header_chart") {
+                  MemberAidContributionChartCard(
+                    title = "চলমান সহায়তা — সদস্য চার্ট",
+                    subtitle = "চলমান সহায়তায় কে কত অবদান রেখেছেন",
+                    badgeText = "${ongoingCases.size} টি চলমান",
+                    headerGradient = OngoingGradient,
+                    accentColor = OngoingAccent,
+                    contributions = ongoingContributions,
+                    testTag = "ongoing_aid_member_chart",
+                  )
+                }
+                if (ongoingCases.isEmpty()) {
+                  item(key = "ongoing_empty") {
+                    EmptyColumnNotice(text = "বর্তমানে কোনো চলমান সহায়তা কার্যক্রম নেই।")
+                  }
+                } else {
+                  items(ongoingCases, key = { "ongoing_${it.id}" }) { aid ->
+                    AidCaseCard(
+                      aidCase = aid,
+                      contributions = contributionsByCase[aid.id].orEmpty(),
+                      isAdmin = isAdmin,
+                      isBusy = isBusy,
+                      onApprove = { onApproveAidCase(aid.id) },
+                      onDisburse = { disburseTarget = aid },
+                      onDelete = { deleteTarget = aid },
+                      onAddMemberContribution = { addContributionTarget = aid },
+                      onDeleteContribution = onDeleteAidContribution,
+                      onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                    )
+                  }
+                }
+              }
+
+              if (activeColumnTab == "both") {
+                item(key = "column_divider") {
+                  HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+              }
+
+              if (activeColumnTab == "both" || activeColumnTab == "completed") {
+                item(key = "completed_header_chart") {
+                  MemberAidContributionChartCard(
+                    title = "বিতরণ সম্পূর্ণ — সদস্য চার্ট",
+                    subtitle = "সম্পন্ন সহায়তায় কে কত অবদান রেখেছেন",
+                    badgeText = "${completedCases.size} টি সম্পন্ন",
+                    headerGradient = CompletedGradient,
+                    accentColor = CompletedAccent,
+                    contributions = completedContributions,
+                    testTag = "completed_aid_member_chart",
+                  )
+                }
+                if (completedCases.isEmpty()) {
+                  item(key = "completed_empty") {
+                    EmptyColumnNotice(text = "এখনো কোনো বিতরণ সম্পূর্ণ সহায়তা রেকর্ড নেই।")
+                  }
+                } else {
+                  items(completedCases, key = { "completed_${it.id}" }) { aid ->
+                    AidCaseCard(
+                      aidCase = aid,
+                      contributions = contributionsByCase[aid.id].orEmpty(),
+                      isAdmin = isAdmin,
+                      isBusy = isBusy,
+                      onApprove = { onApproveAidCase(aid.id) },
+                      onDisburse = { disburseTarget = aid },
+                      onDelete = { deleteTarget = aid },
+                      onAddMemberContribution = { addContributionTarget = aid },
+                      onDeleteContribution = onDeleteAidContribution,
+                      onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showAddSheet && isAdmin) {
+    AddAidCaseSheet(
+      isBusy = isBusy,
+      onDismiss = { showAddSheet = false },
+      onSubmit = { aidCase -> onAddAidCase(aidCase) { showAddSheet = false } },
+    )
+  }
+
+  addContributionTarget?.let { targetCase ->
+    if (isAdmin) {
+      AddAidContributionSheet(
+        aidCase = targetCase,
+        members = members,
+        isBusy = isBusy,
+        onDismiss = { addContributionTarget = null },
+        onSubmit = { contribution ->
+          onAddAidContribution(contribution) { addContributionTarget = null }
+        },
+      )
+    }
+  }
+
+  disburseTarget?.let { target ->
+    val collected = contributionsByCase[target.id].orEmpty().sumOf { it.amountBdt }
+    val defaultAmount = if (collected > 0L) collected else target.requestedAmountBdt
+    var amountText by remember(target.id) { mutableStateOf(defaultAmount.toString()) }
+    AlertDialog(
+      onDismissRequest = { disburseTarget = null },
+      title = { Text("সহায়তা বিতরণ নিশ্চিত করুন") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("${target.beneficiaryName} (${target.villageArea}) এর জন্য প্রদত্ত টাকার পরিমাণ লিখুন:")
+          OutlinedTextField(
+            value = amountText,
+            onValueChange = { amountText = it.filter(Char::isDigit) },
+            label = { Text("বিতরণকৃত পরিমাণ (৳)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val amount = amountText.toLongOrNull() ?: defaultAmount
+            onDisburseAidCase(target.id, amount) { disburseTarget = null }
+          },
+          enabled = !isBusy,
+        ) {
+          Text("বিতরণ সম্পন্ন")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { disburseTarget = null }) { Text("বাতিল") }
+      },
+    )
+  }
+
+  deleteTarget?.let { target ->
+    AlertDialog(
+      onDismissRequest = { deleteTarget = null },
+      title = { Text("সহায়তা রেকর্ড মুছবেন?") },
+      text = { Text("${target.beneficiaryName} এর সহায়তার আবেদন ও এর অবদান তালিকা মুছে যাবে।") },
+      confirmButton = {
+        Button(
+          onClick = {
+            onDeleteAidCase(target.id)
+            deleteTarget = null
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+        ) {
+          Text("মুছে ফেলুন")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { deleteTarget = null }) { Text("বাতিল") }
+      },
+    )
+  }
+
+  receiptTarget?.let { (aidCase, contribution) ->
+    val matchedMember =
+      remember(contribution, members) {
+        members.firstOrNull { m ->
+          (contribution.memberCode.isNotBlank() &&
+            m.memberCode.equals(contribution.memberCode, ignoreCase = true)) ||
+            m.fullName.equals(contribution.memberName, ignoreCase = true)
+        }
+      }
+    val yearPart = contribution.dateLabel.take(4).ifBlank { "2025" }
+    val receiptDonation =
+      remember(aidCase, contribution) {
+        Donation(
+          id = contribution.id,
+          receiptNo = "HP-AID-${contribution.id.toString().padStart(3, '0')}-$yearPart",
+          donorName = contribution.memberName,
+          memberCode = contribution.memberCode,
+          category =
+            "মানবিক সহায়তা: ${aidCase.beneficiaryName} (${FoundationLabels.aidCategoryLabel(aidCase.category)})",
+          amountBdt = contribution.amountBdt,
+          paymentMethod = "সহায়তা অনুদান",
+          dateLabel = contribution.dateLabel.ifBlank { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) },
+          notes = contribution.notes,
+          status = "verified",
+        )
+      }
+    DonationReceiptPreviewDialog(
+      donation = receiptDonation,
+      member = matchedMember,
+      onDismiss = { receiptTarget = null },
+    )
+  }
+}
+
+@Composable
+private fun EmptyColumnNotice(text: String) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(16.dp),
+    )
+  }
+}
+
+@Composable
+private fun AidCaseCard(
+  aidCase: AidCase,
+  contributions: List<AidContribution>,
+  isAdmin: Boolean,
+  isBusy: Boolean,
+  onApprove: () -> Unit,
+  onDisburse: () -> Unit,
+  onDelete: () -> Unit,
+  onAddMemberContribution: () -> Unit,
+  onDeleteContribution: (Long) -> Unit,
+  onShareReceipt: (AidContribution) -> Unit,
+) {
+  val isDisbursed = aidCase.status == "disbursed"
+  val accentColor = if (isDisbursed) CompletedAccent else OngoingAccent
+  val collectedTotal = contributions.sumOf { it.amountBdt }
+  val targetAmount =
+    if (isDisbursed) aidCase.disbursedAmountBdt.coerceAtLeast(1L)
+    else aidCase.requestedAmountBdt.coerceAtLeast(1L)
+  val progress =
+    if (isDisbursed) 1f else (collectedTotal.toFloat() / targetAmount.toFloat()).coerceIn(0f, 1f)
+
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("aid_card_${aidCase.id}"),
+    shape = RoundedCornerShape(18.dp),
+    colors =
+      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Box(
+              modifier = Modifier.size(10.dp).clip(CircleShape).background(accentColor)
+            )
+            Text(
+              text = aidCase.beneficiaryName,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          Text(
+            text = "${FoundationLabels.aidCategoryLabel(aidCase.category)} • ${aidCase.villageArea}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+          Text(
+            text =
+              FoundationLabels.formatBdt(
+                if (isDisbursed) aidCase.disbursedAmountBdt else aidCase.requestedAmountBdt
+              ),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+          )
+          Text(
+            text = if (isDisbursed) "বিতরণ সম্পন্ন" else "লক্ষ্যমাত্রা",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      if (aidCase.description.isNotBlank()) {
+        Text(
+          text = aidCase.description,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      // Collected Amount Summary Strip (No horizontal bar, no percentage)
+      Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = accentColor.copy(alpha = 0.1f),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "সদস্যদের মোট সহায়তা",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = FoundationLabels.formatBdt(collectedTotal),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+          )
+        }
+      }
+
+      // Member-wise Contributions List inside the Aid Case
+      if (contributions.isNotEmpty()) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surface,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "সদস্যদের সহায়তা তালিকা (${contributions.size} জন)",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            contributions.forEachIndexed { idx, item ->
+              val chipColor = ChartJewelPalette[idx % ChartJewelPalette.size]
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Row(
+                  modifier = Modifier.weight(1f),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Box(
+                    modifier = Modifier.size(8.dp).clip(CircleShape).background(chipColor)
+                  )
+                  Text(
+                    text =
+                      if (item.memberCode.isNotBlank()) "${item.memberCode} • ${item.memberName}"
+                      else item.memberName,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Text(
+                    text = FoundationLabels.formatBdt(item.amountBdt),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = chipColor,
+                  )
+                  Surface(
+                    onClick = { onShareReceipt(item) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFF059669).copy(alpha = 0.14f),
+                    modifier = Modifier.testTag("aid_contrib_receipt_btn_${item.id}"),
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Filled.ReceiptLong,
+                        contentDescription = "অনুদানের রসিদ দিন",
+                        tint = Color(0xFF059669),
+                        modifier = Modifier.size(14.dp),
+                      )
+                      Text(
+                        text = "রসিদ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF059669),
+                      )
+                    }
+                  }
+                  if (isAdmin) {
+                    IconButton(
+                      onClick = { onDeleteContribution(item.id) },
+                      modifier = Modifier.size(32.dp),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "সদস্যের অবদান মুছুন",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(15.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Footer Status & Admin Controls
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = accentColor.copy(alpha = 0.14f),
+        ) {
+          Text(
+            text = FoundationLabels.aidStatusLabel(aidCase.status),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          )
+        }
+
+        if (isAdmin) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            FilledTonalButton(
+              onClick = onAddMemberContribution,
+              enabled = !isBusy,
+              modifier = Modifier.height(38.dp).testTag("add_aid_contrib_btn_${aidCase.id}"),
+              contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+              Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+              Spacer(Modifier.width(4.dp))
+              Text("সহায়তা যোগ", style = MaterialTheme.typography.labelSmall)
+            }
+            if (aidCase.status == "pending") {
+              OutlinedButton(
+                onClick = onApprove,
+                enabled = !isBusy,
+                modifier = Modifier.height(38.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+              ) {
+                Text("অনুমোদন", style = MaterialTheme.typography.labelSmall)
+              }
+            }
+            if (!isDisbursed) {
+              Button(
+                onClick = onDisburse,
+                enabled = !isBusy,
+                modifier = Modifier.height(38.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+              ) {
+                Text("বিতরণ", style = MaterialTheme.typography.labelSmall)
+              }
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+              Icon(
+                Icons.Filled.DeleteOutline,
+                contentDescription = "মুছে ফেলুন",
+                tint = MaterialTheme.colorScheme.error,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddAidContributionSheet(
+  aidCase: AidCase,
+  members: List<Member>,
+  isBusy: Boolean,
+  onDismiss: () -> Unit,
+  onSubmit: (AidContribution) -> Unit,
+) {
+  var searchQuery by remember { mutableStateOf("") }
+  var selectedMember by remember { mutableStateOf<Member?>(members.firstOrNull()) }
+  var amountText by remember { mutableStateOf("") }
+  var notes by remember { mutableStateOf("") }
+  var errorMsg by remember { mutableStateOf<String?>(null) }
+
+  val filteredMembers =
+    remember(members, searchQuery) {
+      val q = searchQuery.trim().lowercase()
+      if (q.isEmpty()) members
+      else members.filter {
+        it.fullName.lowercase().contains(q) || it.memberCode.lowercase().contains(q)
+      }
+    }
+
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 20.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(
+        text = "সদস্যের সহায়তা যুক্ত করুন",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+      )
+      Text(
+        text = "সহায়তা: ${aidCase.beneficiaryName} (${FoundationLabels.aidStatusLabel(aidCase.status)})",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { searchQuery = it },
+        label = { Text("সদস্য খুঁজুন (নাম বা আইডি)") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+      )
+
+      // Member Picker List
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          filteredMembers.take(6).forEach { member ->
+            val isSelected = selectedMember?.id == member.id
+            Surface(
+              onClick = { selectedMember = member },
+              shape = RoundedCornerShape(10.dp),
+              color =
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else Color.Transparent,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "${member.memberCode} • ${member.fullName}",
+                  style = MaterialTheme.typography.bodyMedium,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                  color =
+                    if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                if (isSelected) {
+                  Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      OutlinedTextField(
+        value = amountText,
+        onValueChange = {
+          amountText = it.filter(Char::isDigit)
+          errorMsg = null
+        },
+        label = { Text("সহায়তার পরিমাণ (৳) *") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("aid_contrib_amount_input"),
+        shape = RoundedCornerShape(12.dp),
+      )
+
+      OutlinedTextField(
+        value = notes,
+        onValueChange = { notes = it },
+        label = { Text("মন্তব্য (ঐচ্ছিক)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+      )
+
+      if (errorMsg != null) {
+        Text(
+          text = errorMsg.orEmpty(),
+          color = MaterialTheme.colorScheme.error,
+          style = MaterialTheme.typography.bodySmall,
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
+          Text("বাতিল")
+        }
+        Button(
+          onClick = {
+            val member = selectedMember
+            val amount = amountText.toLongOrNull() ?: 0L
+            if (member == null || amount <= 0L) {
+              errorMsg = "অনুগ্রহ করে একজন সদস্য নির্বাচন করুন এবং সঠিক টাকার পরিমাণ লিখুন।"
+              return@Button
+            }
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            onSubmit(
+              AidContribution(
+                aidCaseId = aidCase.id,
+                memberCode = member.memberCode,
+                memberName = member.fullName,
+                amountBdt = amount,
+                dateLabel = today,
+                notes = notes.trim(),
+              )
+            )
+          },
+          enabled = !isBusy,
+          modifier = Modifier.weight(1f).height(48.dp).testTag("save_aid_contrib_btn"),
+        ) {
+          Text("চার্টে যুক্ত করুন")
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddAidCaseSheet(
+  isBusy: Boolean,
+  onDismiss: () -> Unit,
+  onSubmit: (AidCase) -> Unit,
+) {
+  var beneficiaryName by remember { mutableStateOf("") }
+  var villageArea by remember { mutableStateOf("মুছাপুর, সন্দ্বীপ") }
+  var requestedAmountText by remember { mutableStateOf("") }
+  var category by remember { mutableStateOf("medical") }
+  var description by remember { mutableStateOf("") }
+  var errorMsg by remember { mutableStateOf<String?>(null) }
+
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 20.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text("নতুন মানবিক সহায়তা আবেদন", style = MaterialTheme.typography.headlineSmall)
+
+      OutlinedTextField(
+        value = beneficiaryName,
+        onValueChange = { beneficiaryName = it },
+        label = { Text("উপকারভোগীর নাম *") },
+        modifier = Modifier.fillMaxWidth().testTag("aid_beneficiary_input"),
+        singleLine = true,
+      )
+
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = villageArea,
+          onValueChange = { villageArea = it },
+          label = { Text("এলাকা / পাড়া *") },
+          modifier = Modifier.weight(1f),
+          singleLine = true,
+        )
+        OutlinedTextField(
+          value = requestedAmountText,
+          onValueChange = { requestedAmountText = it.filter(Char::isDigit) },
+          label = { Text("প্রয়োজনীয় টাকা (৳) *") },
+          modifier = Modifier.weight(1f),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          singleLine = true,
+        )
+      }
+
+      Text("সহায়তার ধরন", style = MaterialTheme.typography.labelLarge)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+          "medical" to "চিকিৎসা",
+          "food_relief" to "খাদ্য সহায়তা",
+          "education" to "শিক্ষা",
+          "housing" to "গৃহ নির্মাণ",
+          "emergency" to "জরুরি",
+        ).forEach { (key, label) ->
+          FilterChip(selected = category == key, onClick = { category = key }, label = { Text(label) })
+        }
+      }
+
+      OutlinedTextField(
+        value = description,
+        onValueChange = { description = it },
+        label = { Text("বিবরণ ও যাচাই তথ্য (ঐচ্ছিক)") },
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 3,
+      )
+
+      if (errorMsg != null) {
+        Text(
+          text = errorMsg.orEmpty(),
+          color = MaterialTheme.colorScheme.error,
+          style = MaterialTheme.typography.bodySmall,
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
+          Text("বাতিল")
+        }
+        Button(
+          onClick = {
+            val req = requestedAmountText.toLongOrNull() ?: 0L
+            if (beneficiaryName.trim().length < 2 || villageArea.trim().isEmpty() || req <= 0L) {
+              errorMsg = "অনুগ্রহ করে উপকারভোগীর নাম, এলাকা ও সঠিক টাকার পরিমাণ দিন।"
+              return@Button
+            }
+            onSubmit(
+              AidCase(
+                beneficiaryName = beneficiaryName.trim(),
+                villageArea = villageArea.trim(),
+                category = category,
+                requestedAmountBdt = req,
+                disbursedAmountBdt = 0L,
+                status = "pending",
+                description = description.trim(),
+              )
+            )
+          },
+          enabled = !isBusy,
+          modifier = Modifier.weight(1f).height(48.dp).testTag("save_aid_case_button"),
+        ) {
+          Text("সংরক্ষণ করুন")
+        }
+      }
+    }
+  }
+}

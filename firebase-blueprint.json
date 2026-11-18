@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated foundation member/coordinator workspace profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "description": "Optional email address" },
+        "foundationRole": {
+          "type": "string",
+          "enum": ["member", "coordinator", "treasurer", "admin"],
+          "description": "Role within the foundation"
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "foundationRole", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Expatriate or local foundation member record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "memberCode": { "type": "string", "description": "Unique member code e.g. HP-001" },
+        "fullName": { "type": "string", "description": "Member full name" },
+        "country": { "type": "string", "description": "Country of residence" },
+        "villageArea": { "type": "string", "description": "Village or para area in Hirapara" },
+        "phone": { "type": "string", "description": "Optional contact phone number" },
+        "email": { "type": "string", "description": "Optional contact email address" },
+        "role": {
+          "type": "string",
+          "enum": ["member", "executive", "advisor", "volunteer"],
+          "description": "Member role"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"],
+          "description": "Membership status"
+        },
+        "monthlyFeeBdt": { "type": "integer", "description": "Monthly commitment in BDT" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "memberCode", "fullName", "country", "villageArea", "role", "status", "monthlyFeeBdt", "createdAt", "updatedAt"]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "Foundation donation and fund collection ledger entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "donorName": { "type": "string", "description": "Donor name" },
+        "memberCode": { "type": "string", "description": "Optional donor member code" },
+        "category": {
+          "type": "string",
+          "enum": ["monthly_subscription", "zakat_fitrah", "emergency_relief", "medical_aid", "education", "general"],
+          "description": "Donation category"
+        },
+        "amountBdt": { "type": "integer", "description": "Amount in BDT" },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bKash", "Nagad", "Bank", "Rocket", "Cash"],
+          "description": "Payment channel"
+        },
+        "receiptNo": { "type": "string", "description": "Receipt reference number" },
+        "dateLabel": { "type": "string", "description": "Human-readable date string" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "verified"],
+          "description": "Verification status; verified is terminal"
+        },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "donorName", "category", "amountBdt", "paymentMethod", "receiptNo", "dateLabel", "status", "createdAt", "updatedAt"]
+    },
+    "AidCase": {
+      "title": "AidCase",
+      "description": "Humanitarian relief and beneficiary assistance record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "beneficiaryName": { "type": "string", "description": "Recipient name" },
+        "villageArea": { "type": "string", "description": "Village or ward" },
+        "category": {
+          "type": "string",
+          "enum": ["medical", "food_relief", "education", "housing", "emergency"],
+          "description": "Aid category"
+        },
+        "requestedAmountBdt": { "type": "integer", "description": "Requested grant in BDT" },
+        "disbursedAmountBdt": { "type": "integer", "description": "Disbursed amount in BDT" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "disbursed"],
+          "description": "Aid status; disbursed is terminal"
+        },
+        "description": { "type": "string", "description": "Optional case details" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "beneficiaryName", "villageArea", "category", "requestedAmountBdt", "disbursedAmountBdt", "status", "createdAt", "updatedAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Foundation coordination meeting and live status record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Meeting title" },
+        "agenda": { "type": "string", "description": "Optional meeting agenda" },
+        "meetingDate": { "type": "string", "description": "Scheduled date" },
+        "meetingTime": { "type": "string", "description": "Scheduled time" },
+        "platform": { "type": "string", "description": "Meeting venue or virtual platform" },
+        "roomCode": { "type": "string", "description": "Meeting room code" },
+        "status": {
+          "type": "string",
+          "enum": ["scheduled", "live", "ended"],
+          "description": "Meeting lifecycle state; ended is terminal"
+        },
+        "attendeeCount": { "type": "integer", "description": "Recorded participant count" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "title", "meetingDate", "meetingTime", "platform", "roomCode", "status", "attendeeCount", "createdAt", "updatedAt"]
+    },
+    "MeetingMinute": {
+      "title": "MeetingMinute",
+      "description": "Append-only discussion note or decision inside a meeting",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "authorName": { "type": "string", "description": "Author name" },
+        "content": { "type": "string", "description": "Minute or decision text" },
+        "kind": {
+          "type": "string",
+          "enum": ["discussion", "decision", "action_item"],
+          "description": "Note classification"
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" }
+      },
+      "required": ["userId", "authorName", "content", "kind", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User workspace profile isolated by userId"
+    },
+    "/users/{userId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Foundation members directory owned by userId"
+    },
+    "/users/{userId}/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Donation and fund collection ledger owned by userId"
+    },
+    "/users/{userId}/aid_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/AidCase" },
+      "description": "Humanitarian aid and relief distribution records owned by userId"
+    },
+    "/users/{userId}/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Foundation coordination meetings owned by userId"
+    },
+    "/users/{userId}/meetings/{meetingId}/minutes/{noteId}": {
+      "schema": { "$ref": "#/entities/MeetingMinute" },
+      "description": "Meeting minutes and decisions subcollection"
+    }
+  }
+}
