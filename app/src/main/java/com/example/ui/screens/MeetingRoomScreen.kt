@@ -1,11 +1,17 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -52,6 +58,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -97,6 +104,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,12 +124,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.data.model.FoundationLabels
 import com.example.data.model.Meeting
 import com.example.data.model.MeetingMinute
 import com.example.data.model.MeetingParticipant
 import com.example.data.model.Member
 import com.example.ui.UiState
+import com.example.ui.components.LiveCameraPreview
+import com.example.ui.components.MeetingAudioRouter
+import com.example.ui.components.rememberLiveAudioLevel
 import kotlinx.coroutines.delay
 
 private val RoomBgDark = Color(0xFF0D1419)
@@ -170,11 +182,90 @@ fun MeetingRoomScreen(
   var kickConfirmationTarget by remember { mutableStateOf<MeetingParticipant?>(null) }
   var localPinnedId by remember { mutableStateOf<Long?>(null) }
   var isSpeakerOn by remember { mutableStateOf(true) }
+  var useFrontCamera by remember { mutableStateOf(true) }
+
+  // Runtime Camera & Microphone Permissions
+  var hasCameraPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+    )
+  }
+  var hasAudioPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
+    )
+  }
+  var pendingActionAfterPermission by remember { mutableStateOf<String?>(null) }
+  var permissionRequestedOnce by remember { mutableStateOf(false) }
 
   // Viewer local state when not Admin
-  var viewerMuted by remember { mutableStateOf(true) }
-  var viewerVideoOn by remember { mutableStateOf(false) }
+  var viewerMuted by remember { mutableStateOf(false) }
+  var viewerVideoOn by remember { mutableStateOf(true) }
   var viewerHandRaised by remember { mutableStateOf(false) }
+
+  val permissionsLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+      val camGranted =
+        result[Manifest.permission.CAMERA]
+          ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED)
+      val micGranted =
+        result[Manifest.permission.RECORD_AUDIO]
+          ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED)
+      hasCameraPermission = camGranted
+      hasAudioPermission = micGranted
+      permissionRequestedOnce = true
+
+      when (pendingActionAfterPermission) {
+        "mic" -> {
+          if (micGranted) {
+            if (isAdmin && hostParticipant != null && hostParticipant.isMuted) {
+              onToggleMute(hostParticipant)
+            } else {
+              viewerMuted = false
+            }
+          } else {
+            Toast.makeText(context, "অডিও চালু করতে মাইক্রোফোন অনুমতি প্রয়োজন।", Toast.LENGTH_SHORT).show()
+          }
+        }
+        "video" -> {
+          if (camGranted) {
+            if (isAdmin && hostParticipant != null && !hostParticipant.isVideoOn) {
+              onToggleVideo(hostParticipant)
+            } else {
+              viewerVideoOn = true
+            }
+          } else {
+            Toast.makeText(context, "ভিডিও চালু করতে ক্যামেরা অনুমতি প্রয়োজন।", Toast.LENGTH_SHORT).show()
+          }
+        }
+      }
+      pendingActionAfterPermission = null
+    }
+
+  // Request camera + microphone permissions automatically when entering Meeting Room
+  LaunchedEffect(Unit) {
+    val missing = buildList {
+      if (!hasCameraPermission) add(Manifest.permission.CAMERA)
+      if (!hasAudioPermission) add(Manifest.permission.RECORD_AUDIO)
+    }
+    if (missing.isNotEmpty()) {
+      permissionsLauncher.launch(missing.toTypedArray())
+    }
+  }
+
+  // Real Android AudioManager routing (Speakerphone vs Earpiece)
+  LaunchedEffect(isSpeakerOn) {
+    MeetingAudioRouter.applyAudioRoute(context, isSpeakerOn)
+  }
+  DisposableEffect(Unit) {
+    onDispose {
+      MeetingAudioRouter.resetAudioRoute(context)
+    }
+  }
 
   // Floating reaction state
   var activeReaction by remember { mutableStateOf<String?>(null) }
@@ -211,11 +302,20 @@ fun MeetingRoomScreen(
     }
 
   val effectiveMicOn =
-    if (isAdmin && hostParticipant != null) !hostParticipant.isMuted else !viewerMuted
+    hasAudioPermission &&
+      (if (isAdmin && hostParticipant != null) !hostParticipant.isMuted else !viewerMuted)
   val effectiveVideoOn =
-    if (isAdmin && hostParticipant != null) hostParticipant.isVideoOn else viewerVideoOn
+    hasCameraPermission &&
+      (if (isAdmin && hostParticipant != null) hostParticipant.isVideoOn else viewerVideoOn)
   val effectiveHandRaised =
     if (isAdmin && hostParticipant != null) hostParticipant.isHandRaised else viewerHandRaised
+
+  // Real live microphone amplitude (0f..1f) from Android AudioRecord
+  val liveAudioLevel =
+    rememberLiveAudioLevel(
+      isMicActive = effectiveMicOn,
+      hasAudioPermission = hasAudioPermission,
+    )
 
   Box(
     modifier =
@@ -298,6 +398,18 @@ fun MeetingRoomScreen(
           }
 
           Row(verticalAlignment = Alignment.CenterVertically) {
+            if (effectiveVideoOn && hasCameraPermission) {
+              IconButton(
+                onClick = { useFrontCamera = !useFrontCamera },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("room_flip_camera_btn"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Cameraswitch,
+                  contentDescription = "ক্যামেরা ঘোরান",
+                  tint = Color.White,
+                )
+              }
+            }
             IconButton(
               onClick = { isGalleryView = !isGalleryView },
               modifier = Modifier.minimumInteractiveComponentSize().testTag("room_layout_toggle"),
@@ -332,6 +444,77 @@ fun MeetingRoomScreen(
                 contentDescription = "আমন্ত্রণ শেয়ার করুন",
                 tint = Color.White,
               )
+            }
+          }
+        }
+      }
+
+      // Permission Request Banner if Camera or Microphone Permission is Missing
+      if (!hasCameraPermission || !hasAudioPermission) {
+        Surface(
+          color = Color(0xFF4A2511),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 6.dp)
+              .testTag("room_permission_banner"),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, RoomGold.copy(alpha = 0.65f)),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            val missingLabel =
+              when {
+                !hasCameraPermission && !hasAudioPermission ->
+                  "ভিডিও ও অডিও কলের জন্য ক্যামেরা ও মাইক্রোফোন অনুমতি দিন।"
+                !hasCameraPermission -> "লাইভ ভিডিওর জন্য ক্যামেরা অনুমতি দিন।"
+                else -> "কথা বলার জন্য মাইক্রোফোন অনুমতি দিন।"
+              }
+            Text(
+              text = missingLabel,
+              color = Color(0xFFFFE7B3),
+              style = MaterialTheme.typography.bodySmall,
+              modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+              onClick = {
+                val missing = buildList {
+                  if (!hasCameraPermission) add(Manifest.permission.CAMERA)
+                  if (!hasAudioPermission) add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (permissionRequestedOnce && missing.isNotEmpty()) {
+                  permissionsLauncher.launch(missing.toTypedArray())
+                } else if (missing.isNotEmpty()) {
+                  permissionsLauncher.launch(missing.toTypedArray())
+                }
+              },
+              colors = ButtonDefaults.buttonColors(containerColor = RoomGold),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+              modifier = Modifier.height(36.dp).testTag("room_grant_permission_btn"),
+            ) {
+              Text(
+                text = "অনুমতি দিন",
+                color = Color(0xFF1F1600),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+            if (permissionRequestedOnce) {
+              TextButton(
+                onClick = {
+                  val intent =
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                      data = Uri.fromParts("package", context.packageName, null)
+                    }
+                  runCatching { context.startActivity(intent) }
+                },
+                contentPadding = PaddingValues(horizontal = 6.dp),
+              ) {
+                Text("সেটিংস", color = Color.White, style = MaterialTheme.typography.labelSmall)
+              }
             }
           }
         }
@@ -457,9 +640,14 @@ fun MeetingRoomScreen(
             modifier = Modifier.fillMaxSize(),
           ) {
             items(participants, key = { it.id }) { participant ->
+              val showLiveCam = isAdmin && participant.isHost && effectiveVideoOn && hasCameraPermission
+              val tileAudioLevel = if (isAdmin && participant.isHost) liveAudioLevel else 0f
               ParticipantVideoTile(
                 participant = participant,
                 isLargeSpotlight = false,
+                showLiveCamera = showLiveCam,
+                useFrontCamera = useFrontCamera,
+                liveAudioLevel = tileAudioLevel,
                 onClick = {
                   if (isAdmin) {
                     selectedTileParticipant = participant
@@ -484,10 +672,15 @@ fun MeetingRoomScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             if (spotlightParticipant != null) {
+              val showSpotlightCam =
+                isAdmin && spotlightParticipant.isHost && effectiveVideoOn && hasCameraPermission
               Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 ParticipantVideoTile(
                   participant = spotlightParticipant,
                   isLargeSpotlight = true,
+                  showLiveCamera = showSpotlightCam,
+                  useFrontCamera = useFrontCamera,
+                  liveAudioLevel = if (isAdmin && spotlightParticipant.isHost) liveAudioLevel else 0f,
                   onClick = {
                     if (isAdmin) {
                       selectedTileParticipant = spotlightParticipant
@@ -506,6 +699,9 @@ fun MeetingRoomScreen(
                   ParticipantVideoTile(
                     participant = participant,
                     isLargeSpotlight = false,
+                    showLiveCamera = false,
+                    useFrontCamera = useFrontCamera,
+                    liveAudioLevel = if (isAdmin && participant.isHost) liveAudioLevel else 0f,
                     onClick = {
                       if (isAdmin) {
                         selectedTileParticipant = participant
@@ -520,13 +716,54 @@ fun MeetingRoomScreen(
           }
         }
 
+        // General Member Self-Camera PiP Preview when Video is ON
+        if (!isAdmin && effectiveVideoOn && hasCameraPermission) {
+          Card(
+            modifier =
+              Modifier.align(Alignment.BottomEnd)
+                .padding(12.dp)
+                .width(116.dp)
+                .height(152.dp)
+                .testTag("viewer_live_camera_pip"),
+            shape = RoundedCornerShape(16.dp),
+            border =
+              BorderStroke(
+                width = if (liveAudioLevel > 0.08f) 2.5.dp else 1.5.dp,
+                color = if (liveAudioLevel > 0.08f) Color(0xFF39D98A) else Color.White.copy(alpha = 0.5f),
+              ),
+          ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+              LiveCameraPreview(useFrontCamera = useFrontCamera, modifier = Modifier.fillMaxSize())
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.55f),
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text("আপনি", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                  Icon(
+                    imageVector = if (effectiveMicOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+                    contentDescription = null,
+                    tint = if (effectiveMicOn) Color(0xFF39D98A) else Color(0xFFFF7A7A),
+                    modifier = Modifier.size(12.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
+
         // Floating animated reaction overlay
         activeReaction?.let { emoji ->
           Surface(
             shape = CircleShape,
             color = RoomSurface.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, RoomGold.copy(alpha = 0.7f)),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
           ) {
             Text(
               text = emoji,
@@ -609,7 +846,10 @@ fun MeetingRoomScreen(
             inactiveColor = RoomDanger,
             testTag = "room_mic_button",
             onClick = {
-              if (isAdmin && hostParticipant != null) {
+              if (!hasAudioPermission) {
+                pendingActionAfterPermission = "mic"
+                permissionsLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+              } else if (isAdmin && hostParticipant != null) {
                 onToggleMute(hostParticipant)
               } else {
                 viewerMuted = !viewerMuted
@@ -625,7 +865,10 @@ fun MeetingRoomScreen(
             inactiveColor = RoomDanger,
             testTag = "room_video_button",
             onClick = {
-              if (isAdmin && hostParticipant != null) {
+              if (!hasCameraPermission) {
+                pendingActionAfterPermission = "video"
+                permissionsLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+              } else if (isAdmin && hostParticipant != null) {
                 onToggleVideo(hostParticipant)
               } else {
                 viewerVideoOn = !viewerVideoOn
@@ -635,7 +878,7 @@ fun MeetingRoomScreen(
 
           ZoomControlButton(
             icon = if (isSpeakerOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-            label = if (isSpeakerOn) "স্পিকার" else "অডিও বন্ধ",
+            label = if (isSpeakerOn) "স্পিকার" else "ইয়ারপিস",
             active = isSpeakerOn,
             activeColor = Color.White,
             inactiveColor = RoomGold,
@@ -1065,6 +1308,9 @@ fun MeetingRoomScreen(
 private fun ParticipantVideoTile(
   participant: MeetingParticipant,
   isLargeSpotlight: Boolean,
+  showLiveCamera: Boolean,
+  useFrontCamera: Boolean,
+  liveAudioLevel: Float,
   onClick: () -> Unit,
 ) {
   val transition = rememberInfiniteTransition(label = "speaking_pulse")
@@ -1076,8 +1322,10 @@ private fun ParticipantVideoTile(
       label = "pulse",
     )
 
+  val isActivelySpeaking = liveAudioLevel > 0.08f
   val borderColor =
     when {
+      isActivelySpeaking -> Color(0xFF39D98A)
       !participant.isMuted -> Color(0xFF39D98A).copy(alpha = pulseAlpha)
       participant.isHost -> RoomGold.copy(alpha = 0.7f)
       else -> Color.White.copy(alpha = 0.12f)
@@ -1096,145 +1344,156 @@ private fun ParticipantVideoTile(
         .clickable(onClick = onClick)
         .testTag("participant_tile_${participant.memberCode}"),
     shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(if (!participant.isMuted) 2.dp else 1.dp, borderColor),
+    border = BorderStroke(if (isActivelySpeaking) 3.dp else if (!participant.isMuted) 2.dp else 1.dp, borderColor),
     colors = CardDefaults.cardColors(containerColor = RoomTileBg),
   ) {
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              colors =
-                if (participant.isHost) {
-                  listOf(Color(0xFF143C31), RoomTileBg)
-                } else if (participant.isVideoOn) {
-                  listOf(Color(0xFF1F303D), RoomTileBg)
-                } else {
-                  listOf(Color(0xFF151C22), Color(0xFF11161B))
-                }
-            )
-          )
-          .padding(10.dp)
-    ) {
-      // Top-left Host/Member badge
-      Row(
-        modifier = Modifier.align(Alignment.TopStart),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (participant.isHost) {
-          Surface(shape = RoundedCornerShape(8.dp), color = RoomGold) {
-            Row(
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Shield,
-                contentDescription = null,
-                tint = Color(0xFF1F1600),
-                modifier = Modifier.size(12.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+      if (showLiveCamera) {
+        LiveCameraPreview(
+          useFrontCamera = useFrontCamera,
+          modifier = Modifier.fillMaxSize(),
+        )
+      } else {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  colors =
+                    if (participant.isHost) {
+                      listOf(Color(0xFF143C31), RoomTileBg)
+                    } else if (participant.isVideoOn) {
+                      listOf(Color(0xFF1F303D), RoomTileBg)
+                    } else {
+                      listOf(Color(0xFF151C22), Color(0xFF11161B))
+                    }
+                )
               )
+        )
+      }
+
+      Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+        // Top-left Host/Member badge
+        Row(
+          modifier = Modifier.align(Alignment.TopStart),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (participant.isHost) {
+            Surface(shape = RoundedCornerShape(8.dp), color = RoomGold) {
+              Row(
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Shield,
+                  contentDescription = null,
+                  tint = Color(0xFF1F1600),
+                  modifier = Modifier.size(12.dp),
+                )
+                Text(
+                  text = "সঞ্চালক",
+                  color = Color(0xFF1F1600),
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
+          } else if (participant.memberCode.isNotBlank()) {
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color.White.copy(alpha = 0.14f),
+            ) {
               Text(
-                text = "সঞ্চালক",
-                color = Color(0xFF1F1600),
+                text = participant.memberCode,
+                color = Color.White.copy(alpha = 0.9f),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
               )
             }
           }
-        } else if (participant.memberCode.isNotBlank()) {
-          Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = Color.White.copy(alpha = 0.14f),
-          ) {
-            Text(
-              text = participant.memberCode,
-              color = Color.White.copy(alpha = 0.9f),
-              style = MaterialTheme.typography.labelSmall,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-          }
         }
-      }
 
-      // Top-right Raised Hand / Pinned badge
-      Row(
-        modifier = Modifier.align(Alignment.TopEnd),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        if (participant.isPinned) {
-          Surface(shape = CircleShape, color = RoomEmerald.copy(alpha = 0.9f)) {
-            Icon(
-              imageVector = Icons.Filled.PushPin,
-              contentDescription = "পিন করা",
-              tint = Color.White,
-              modifier = Modifier.padding(4.dp).size(13.dp),
-            )
-          }
-        }
-        if (participant.isHandRaised) {
-          Surface(shape = RoundedCornerShape(8.dp), color = RoomGold) {
-            Text(
-              text = "✋",
-              fontSize = 13.sp,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-          }
-        }
-      }
-
-      // Center Avatar Monogram
-      Column(
-        modifier = Modifier.align(Alignment.Center),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        val initials =
-          participant.displayName
-            .trim()
-            .split(" ")
-            .filter { it.isNotBlank() }
-            .take(2)
-            .joinToString("") { it.take(1) }
-            .ifEmpty { "HP" }
-
-        Box(
-          modifier =
-            Modifier.size(if (isLargeSpotlight) 84.dp else 56.dp)
-              .clip(CircleShape)
-              .background(
-                if (participant.isHost) RoomEmerald else Color(0xFF2B4152)
-              ),
-          contentAlignment = Alignment.Center,
+        // Top-right Raised Hand / Pinned badge
+        Row(
+          modifier = Modifier.align(Alignment.TopEnd),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Text(
-            text = initials,
-            color = Color.White,
-            style =
-              if (isLargeSpotlight) {
-                MaterialTheme.typography.headlineMedium
-              } else {
-                MaterialTheme.typography.titleMedium
-              },
-            fontWeight = FontWeight.Bold,
-          )
+          if (participant.isPinned) {
+            Surface(shape = CircleShape, color = RoomEmerald.copy(alpha = 0.9f)) {
+              Icon(
+                imageVector = Icons.Filled.PushPin,
+                contentDescription = "পিন করা",
+                tint = Color.White,
+                modifier = Modifier.padding(4.dp).size(13.dp),
+              )
+            }
+          }
+          if (participant.isHandRaised) {
+            Surface(shape = RoundedCornerShape(8.dp), color = RoomGold) {
+              Text(
+                text = "✋",
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+            }
+          }
         }
 
-        if (!participant.isVideoOn) {
-          Text(
-            text = "ক্যামেরা বন্ধ",
-            color = Color.White.copy(alpha = 0.55f),
-            style = MaterialTheme.typography.labelSmall,
-          )
+        // Center Avatar Monogram (Only when live camera is not active on this tile)
+        if (!showLiveCamera) {
+          Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            val initials =
+              participant.displayName
+                .trim()
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.take(1) }
+                .ifEmpty { "HP" }
+
+            Box(
+              modifier =
+                Modifier.size(if (isLargeSpotlight) 84.dp else 56.dp)
+                  .clip(CircleShape)
+                  .background(
+                    if (participant.isHost) RoomEmerald else Color(0xFF2B4152)
+                  ),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = initials,
+                color = Color.White,
+                style =
+                  if (isLargeSpotlight) {
+                    MaterialTheme.typography.headlineMedium
+                  } else {
+                    MaterialTheme.typography.titleMedium
+                  },
+                fontWeight = FontWeight.Bold,
+              )
+            }
+
+            if (!participant.isVideoOn) {
+              Text(
+                text = "ক্যামেরা বন্ধ",
+                color = Color.White.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.labelSmall,
+              )
+            }
+          }
         }
-      }
 
       // Bottom Name & Mic Pill
       Surface(
         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = Color.Black.copy(alpha = 0.45f),
+        color = Color.Black.copy(alpha = 0.52f),
       ) {
         Row(
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1266,6 +1525,7 @@ private fun ParticipantVideoTile(
             modifier = Modifier.size(16.dp),
           )
         }
+      }
       }
     }
   }
