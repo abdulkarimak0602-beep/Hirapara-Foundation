@@ -1,5 +1,5 @@
 {
-  "name": "হীরাপাড়া কল্যাণ ফাউন্ডেশন",
+  "name": "হীরাপাড়া",
   "description": "হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশনের সদস্য, অনুদান, মানবিক সহায়তা ও সভার কেন্দ্রীয় ডাটাবেজ অ্যাপ।",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

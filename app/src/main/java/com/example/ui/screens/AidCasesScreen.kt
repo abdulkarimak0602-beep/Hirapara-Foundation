@@ -26,14 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
@@ -78,6 +78,7 @@ import com.example.data.model.Member
 import com.example.ui.UiState
 import com.example.ui.components.ChartJewelPalette
 import com.example.ui.components.DonationReceiptPreviewDialog
+import com.example.util.AidCaseImageExportDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,7 +101,6 @@ fun AidCasesScreen(
   onDeleteAidCase: (Long) -> Unit,
   onAddAidContribution: (AidContribution, () -> Unit) -> Unit,
   onDeleteAidContribution: (Long) -> Unit,
-  onExportPdfReport: () -> Unit = {},
 ) {
   var activeColumnTab by remember { mutableStateOf("both") } // "both", "ongoing", "completed"
   var showAddSheet by remember { mutableStateOf(false) }
@@ -108,6 +108,7 @@ fun AidCasesScreen(
   var deleteTarget by remember { mutableStateOf<AidCase?>(null) }
   var addContributionTarget by remember { mutableStateOf<AidCase?>(null) }
   var receiptTarget by remember { mutableStateOf<Pair<AidCase, AidContribution>?>(null) }
+  var imageExportTarget by remember { mutableStateOf<AidCase?>(null) }
 
   val cases = (aidCasesState as? UiState.Success)?.data.orEmpty()
   val allContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
@@ -256,36 +257,15 @@ fun AidCasesScreen(
               }
             }
 
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              if (isAdmin) {
-                Button(
-                  onClick = { showAddSheet = true },
-                  modifier = Modifier.weight(1f).height(48.dp).testTag("add_aid_case_button"),
-                  shape = RoundedCornerShape(12.dp),
-                ) {
-                  Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(Modifier.width(6.dp))
-                  Text("নতুন সহায়তা আবেদন", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-              }
-              FilledTonalButton(
-                onClick = onExportPdfReport,
-                modifier =
-                  Modifier
-                    .then(if (isAdmin) Modifier else Modifier.fillMaxWidth())
-                    .height(48.dp)
-                    .testTag("aid_pdf_export_btn"),
+            if (isAdmin) {
+              Button(
+                onClick = { showAddSheet = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_aid_case_button"),
                 shape = RoundedCornerShape(12.dp),
               ) {
-                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(
-                  text = if (isAdmin) "PDF চার্ট" else "সহায়তা লিস্ট ও চার্ট PDF ডাউনলোড",
-                  fontWeight = FontWeight.SemiBold,
-                )
+                Text("নতুন সহায়তা আবেদন", maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
 
@@ -340,6 +320,7 @@ fun AidCasesScreen(
                       onAddMemberContribution = { addContributionTarget = aid },
                       onDeleteContribution = onDeleteAidContribution,
                       onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                      onExportImage = { imageExportTarget = aid },
                     )
                   }
                 }
@@ -368,6 +349,7 @@ fun AidCasesScreen(
                       onAddMemberContribution = { addContributionTarget = aid },
                       onDeleteContribution = onDeleteAidContribution,
                       onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                      onExportImage = { imageExportTarget = aid },
                     )
                   }
                 }
@@ -397,6 +379,7 @@ fun AidCasesScreen(
                       onAddMemberContribution = { addContributionTarget = aid },
                       onDeleteContribution = onDeleteAidContribution,
                       onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                      onExportImage = { imageExportTarget = aid },
                     )
                   }
                 }
@@ -426,6 +409,7 @@ fun AidCasesScreen(
                       onAddMemberContribution = { addContributionTarget = aid },
                       onDeleteContribution = onDeleteAidContribution,
                       onShareReceipt = { contribution -> receiptTarget = aid to contribution },
+                      onExportImage = { imageExportTarget = aid },
                     )
                   }
                 }
@@ -550,6 +534,14 @@ fun AidCasesScreen(
       onDismiss = { receiptTarget = null },
     )
   }
+
+  imageExportTarget?.let { targetCase ->
+    AidCaseImageExportDialog(
+      aidCase = targetCase,
+      contributions = contributionsByCase[targetCase.id].orEmpty(),
+      onDismiss = { imageExportTarget = null },
+    )
+  }
 }
 
 @Composable
@@ -580,6 +572,7 @@ private fun AidCaseCard(
   onAddMemberContribution: () -> Unit,
   onDeleteContribution: (Long) -> Unit,
   onShareReceipt: (AidContribution) -> Unit,
+  onExportImage: () -> Unit,
 ) {
   val isDisbursed = aidCase.status == "disbursed"
   val headerGradient = if (isDisbursed) CompletedGradient else OngoingGradient
@@ -751,7 +744,7 @@ private fun AidCaseCard(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                       ) {
                         Icon(
-                          imageVector = Icons.Filled.ReceiptLong,
+                          imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
                           contentDescription = "অনুদানের রসিদ দিন",
                           tint = Color(0xFF059669),
                           modifier = Modifier.size(14.dp),
@@ -784,66 +777,104 @@ private fun AidCaseCard(
           }
         }
 
-      // Footer Status & Admin Controls
-      Row(
+      // Footer Status, Specific Aid Picture Export & Admin Controls
+      Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Surface(
-          shape = RoundedCornerShape(50),
-          color = accentColor.copy(alpha = 0.14f),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(
-            text = FoundationLabels.aidStatusLabel(aidCase.status),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = accentColor,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-          )
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = accentColor.copy(alpha = 0.14f),
+          ) {
+            Text(
+              text = FoundationLabels.aidStatusLabel(aidCase.status),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+          }
+
+          Surface(
+            onClick = onExportImage,
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xFF059669).copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.35f)),
+            modifier = Modifier.height(38.dp).testTag("aid_export_image_btn_${aidCase.id}"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Image,
+                contentDescription = "পিকচার এক্সপোর্ট",
+                tint = Color(0xFF059669),
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = "পিকচার এক্সপোর্ট",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF059669),
+              )
+            }
+          }
         }
 
         if (isAdmin) {
           Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            FilledTonalButton(
-              onClick = onAddMemberContribution,
-              enabled = !isBusy,
-              modifier = Modifier.height(38.dp).testTag("add_aid_contrib_btn_${aidCase.id}"),
-              contentPadding = PaddingValues(horizontal = 10.dp),
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("সহায়তা যোগ", style = MaterialTheme.typography.labelSmall)
-            }
-            if (aidCase.status == "pending") {
-              OutlinedButton(
-                onClick = onApprove,
+              FilledTonalButton(
+                onClick = onAddMemberContribution,
                 enabled = !isBusy,
-                modifier = Modifier.height(38.dp),
+                modifier = Modifier.height(38.dp).testTag("add_aid_contrib_btn_${aidCase.id}"),
                 contentPadding = PaddingValues(horizontal = 10.dp),
               ) {
-                Text("অনুমোদন", style = MaterialTheme.typography.labelSmall)
+                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("সহায়তা যোগ", style = MaterialTheme.typography.labelSmall)
               }
-            }
-            if (!isDisbursed) {
-              Button(
-                onClick = onDisburse,
-                enabled = !isBusy,
-                modifier = Modifier.height(38.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-              ) {
-                Text("বিতরণ", style = MaterialTheme.typography.labelSmall)
+              if (aidCase.status == "pending") {
+                OutlinedButton(
+                  onClick = onApprove,
+                  enabled = !isBusy,
+                  modifier = Modifier.height(38.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                  Text("অনুমোদন", style = MaterialTheme.typography.labelSmall)
+                }
               }
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-              Icon(
-                Icons.Filled.DeleteOutline,
-                contentDescription = "মুছে ফেলুন",
-                tint = MaterialTheme.colorScheme.error,
-              )
+              if (!isDisbursed) {
+                Button(
+                  onClick = onDisburse,
+                  enabled = !isBusy,
+                  modifier = Modifier.height(38.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                  Text("বিতরণ", style = MaterialTheme.typography.labelSmall)
+                }
+              }
+              IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                  Icons.Filled.DeleteOutline,
+                  contentDescription = "মুছে ফেলুন",
+                  tint = MaterialTheme.colorScheme.error,
+                )
+              }
             }
           }
         }

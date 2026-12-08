@@ -8,9 +8,12 @@ import com.example.data.local.AdminPreferences
 import com.example.data.local.FoundationDatabase
 import com.example.data.model.AidContribution
 import com.example.data.model.Donation
+import com.example.data.model.FoundationLabels
 import com.example.data.model.Member
 import com.example.ui.components.aggregateAidContributions
 import com.example.ui.components.countryFlagEmoji
+import com.example.util.AidCaseImageExporter
+import com.example.util.MembersImageExporter
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -315,5 +318,34 @@ class FoundationDatabaseTest {
     assertEquals("🇸🇦", countryFlagEmoji("Saudi Arabia"))
 
     repository.deleteMember(createdId).getOrThrow()
+  }
+
+  @Test
+  fun `compact members list and single aid case export generate tall mobile screen bitmaps`() = runTest {
+    repository.ensureSeeded()
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val members = repository.observeMembers().first()
+    val aidCases = repository.observeAidCases().first()
+    val contributions = repository.observeAidContributions().first()
+
+    assertEquals("সভাপতি", FoundationLabels.compactRoleLabel("সভাপতি (President)"))
+    assertEquals("উপদেষ্টা", FoundationLabels.compactRoleLabel("Advisor (উপদেষ্টা)"))
+    assertEquals(
+      "সহ দুর্যোগ ও ত্রাণ সম্পাদক",
+      FoundationLabels.compactRoleLabel("সহ দুর্যোগ ও ত্রাণ সম্পাদক (Assistant Disaster & Relief Secretary)"),
+    )
+
+    val membersBitmap = MembersImageExporter.createCompactMembersListBitmap(context, members)
+    assertEquals(MembersImageExporter.IMAGE_WIDTH, membersBitmap.width)
+    assertTrue(
+      "Expected 27 members to fit cleanly in a tall mobile portrait bitmap, got height=${membersBitmap.height}",
+      membersBitmap.height in 1800..2500,
+    )
+
+    val targetAid = aidCases.first()
+    val targetContributions = contributions.filter { it.aidCaseId == targetAid.id }
+    val aidBitmap = AidCaseImageExporter.createAidCaseBitmap(context, targetAid, targetContributions)
+    assertEquals(AidCaseImageExporter.IMAGE_WIDTH, aidBitmap.width)
+    assertTrue(aidBitmap.height >= 680)
   }
 }

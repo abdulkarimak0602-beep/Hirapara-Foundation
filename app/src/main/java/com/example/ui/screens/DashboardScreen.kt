@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,9 +39,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VideoCall
-import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,18 +65,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AidCase
 import com.example.data.model.AidContribution
-import com.example.data.model.Donation
 import com.example.data.model.FoundationLabels
 import com.example.data.model.Meeting
 import com.example.data.model.Member
 import com.example.ui.UiState
-import com.example.ui.components.ChartJewelPalette
 import com.example.ui.components.OfficialPadPreviewDialog
 
 @Composable
@@ -125,13 +121,10 @@ fun DashboardScreen(
   val netFundBalance = (totalAllAidCollected - totalDisbursedAid).coerceAtLeast(0L)
 
   val activeMembersCount = members.count { it.status == "active" }
-  val countriesBreakdown =
-    members
-      .groupBy { it.country.ifBlank { "অন্যান্য" } }
-      .mapValues { it.value.size }
-      .entries
-      .sortedByDescending { it.value }
-      .take(6)
+  val countriesCount =
+    remember(members) {
+      members.map { it.country.ifBlank { "অন্যান্য" } }.toSet().size
+    }
 
   val activeOrNextMeeting =
     meetings.firstOrNull { it.status == "live" } ?: meetings.firstOrNull { it.status == "scheduled" }
@@ -177,22 +170,25 @@ fun DashboardScreen(
               modifier = Modifier.fillMaxWidth().padding(16.dp),
               verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-              // Official Organization Letterhead Pad inside Hero Card
+              // Official Organization Letterhead Pad inside Hero Card (Edge-to-Edge Perfect Fit)
               Surface(
                 onClick = { showOfficialPadDialog = true },
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                shadowElevation = 4.dp,
+                color = Color(0xFFBECA9D),
+                shadowElevation = 5.dp,
                 modifier =
                   Modifier.fillMaxWidth()
-                    .border(1.2.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
                     .testTag("hero_official_letterhead"),
               ) {
                 Image(
                   painter = painterResource(R.drawable.img_official_pad_header),
                   contentDescription = "হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশন অফিসিয়াল লেটারপ্যাড",
-                  contentScale = ContentScale.FillWidth,
-                  modifier = Modifier.fillMaxWidth().padding(4.dp).clip(RoundedCornerShape(12.dp)),
+                  contentScale = ContentScale.Crop,
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .aspectRatio(1040f / 213f)
+                      .clip(RoundedCornerShape(16.dp)),
                 )
               }
 
@@ -285,43 +281,7 @@ fun DashboardScreen(
         }
       }
 
-      // 2. 3D Tactile Navigation Toggles (সদস্য, সহায়তা, সভা)
-      item {
-        Row(
-          modifier = Modifier.fillMaxWidth().testTag("dashboard_3d_nav_toggles"),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Tactile3DNavToggle(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Filled.Groups,
-            label = "সদস্য",
-            topGradient = listOf(Color(0xFF14B8A6), Color(0xFF059669)),
-            baseColor = Color(0xFF047857),
-            onClick = { onNavigateTab(1) },
-            testTag = "nav_toggle_3d_members",
-          )
-          Tactile3DNavToggle(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Filled.VolunteerActivism,
-            label = "সহায়তা",
-            topGradient = listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
-            baseColor = Color(0xFFC2410C),
-            onClick = { onNavigateTab(2) },
-            testTag = "nav_toggle_3d_aid",
-          )
-          Tactile3DNavToggle(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Filled.VideoCall,
-            label = "সভা",
-            topGradient = listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)),
-            baseColor = Color(0xFF1D4ED8),
-            onClick = { onNavigateTab(3) },
-            testTag = "nav_toggle_3d_meetings",
-          )
-        }
-      }
-
-      // 2b. Admin 3D Quick Action Pills (Shown Only in Admin Mode)
+      // 2. Admin 3D Quick Action Pills (Shown Only in Admin Mode)
       if (isAdmin) {
         item {
           Row(
@@ -364,7 +324,7 @@ fun DashboardScreen(
             icon = Icons.Filled.Groups,
             title = "মোট নিবন্ধিত সদস্য",
             value = "${members.size} জন",
-            subtitle = "সক্রিয় $activeMembersCount জন • ${countriesBreakdown.size}+ প্রবাসী দেশ",
+            subtitle = "সক্রিয় $activeMembersCount জন • $countriesCount+ প্রবাসী দেশ",
             gradient = listOf(Color(0xFF14B8A6), Color(0xFF059669)),
             baseColor = Color(0xFF065F46),
             onClick = { onNavigateTab(1) },
@@ -490,87 +450,7 @@ fun DashboardScreen(
         }
       }
 
-      // 5. Colorful Expatriate Country Breakdown
-      item {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(20.dp),
-          colors =
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Public,
-                contentDescription = null,
-                tint = Color(0xFF4F46E5),
-              )
-              Text(
-                text = "দেশভিত্তিক প্রবাসী সদস্য (${members.size} জন)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-
-            if (countriesBreakdown.isEmpty()) {
-              Text(
-                text = "সদস্যদের দেশভিত্তিক সংখ্যা এখানে দেখাবে।",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            } else {
-              countriesBreakdown.forEachIndexed { idx, (country, count) ->
-                val badgeColor = ChartJewelPalette[idx % ChartJewelPalette.size]
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = badgeColor.copy(alpha = 0.09f),
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                      Box(
-                        modifier = Modifier.size(10.dp).clip(CircleShape).background(badgeColor)
-                      )
-                      Text(
-                        text = country,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                      )
-                    }
-                    Surface(
-                      shape = RoundedCornerShape(50),
-                      color = badgeColor.copy(alpha = 0.16f),
-                    ) {
-                      Text(
-                        text = "$count জন",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 8. Official Foundation Pad & Executive Committee Card
+      // 5. Official Foundation Pad & Executive Committee Card
       item {
         Card(
           modifier =
@@ -606,8 +486,12 @@ fun DashboardScreen(
             Image(
               painter = painterResource(R.drawable.img_official_pad_header),
               contentDescription = "সংগঠনের অফিসিয়াল প্যাড হেডার",
-              contentScale = ContentScale.FillWidth,
-              modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+              contentScale = ContentScale.Crop,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .aspectRatio(1040f / 213f)
+                  .clip(RoundedCornerShape(14.dp))
+                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
             )
             Text(
               text = "সম্পূর্ণ অফিসিয়াল প্যাড ও কার্যকরী পরিষদ তালিকা দেখতে বা শেয়ার করতে ট্যাপ করুন।",
@@ -652,123 +536,6 @@ private fun BalanceSubStat(
         fontWeight = FontWeight.Bold,
         color = tint,
       )
-    }
-  }
-}
-
-@Composable
-private fun Tactile3DNavToggle(
-  modifier: Modifier = Modifier,
-  icon: ImageVector,
-  label: String,
-  topGradient: List<Color>,
-  baseColor: Color,
-  onClick: () -> Unit,
-  testTag: String,
-) {
-  val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
-  val depth = 6.dp
-  val pressOffset by
-    animateDpAsState(
-      targetValue = if (isPressed) 4.dp else 0.dp,
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "3d_nav_press",
-    )
-  val shape = RoundedCornerShape(20.dp)
-
-  Box(
-    modifier =
-      modifier
-        .height(92.dp)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = null,
-          onClick = onClick,
-        )
-        .testTag(testTag)
-  ) {
-    // 3D Extruded Bottom Lip & Ambient Glow Shadow
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(top = depth)
-          .shadow(
-            elevation = if (isPressed) 2.dp else 9.dp,
-            shape = shape,
-            ambientColor = baseColor,
-            spotColor = baseColor,
-          )
-          .clip(shape)
-          .background(baseColor)
-    )
-
-    // Raised 3D Top Face with Glossy Specular Highlight
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(bottom = depth)
-          .offset(y = pressOffset)
-          .clip(shape)
-          .background(Brush.verticalGradient(topGradient))
-          .border(
-            width = 1.2.dp,
-            brush =
-              Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))
-              ),
-            shape = shape,
-          )
-    ) {
-      // Top Specular Gloss Sheen
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .height(34.dp)
-            .background(
-              Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
-              )
-            )
-      )
-
-      Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-      ) {
-        // 3D Floating Icon Orb
-        Box(
-          modifier =
-            Modifier.size(38.dp)
-              .shadow(elevation = 4.dp, shape = CircleShape)
-              .clip(CircleShape)
-              .background(
-                Brush.linearGradient(
-                  listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.14f))
-                )
-              )
-              .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = Color.White,
-            modifier = Modifier.size(21.dp),
-          )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          fontWeight = FontWeight.Bold,
-          color = Color.White,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center,
-        )
-      }
     }
   }
 }

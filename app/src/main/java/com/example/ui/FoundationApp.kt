@@ -192,56 +192,6 @@ fun MainFoundationScreen() {
       }
     }
 
-  val aidListPdfExportLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-      if (uri != null) {
-        val aidCases = (aidCasesState as? UiState.Success)?.data.orEmpty()
-        val aidContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
-        coroutineScope.launch {
-          val result =
-            withContext(Dispatchers.IO) {
-              FoundationPdfGenerator.writeAidListChartPdfToUri(
-                context = context,
-                uri = uri,
-                aidCases = aidCases,
-                aidContributions = aidContributions,
-              )
-            }
-          if (result.isSuccess) {
-            snackbarHostState.showSnackbar("সহায়তা লিস্ট ও চার্ট PDF সফলভাবে সংরক্ষিত হয়েছে।")
-          } else {
-            snackbarHostState.showSnackbar(
-              "PDF তৈরি করতে সমস্যা হয়েছে: ${result.exceptionOrNull()?.localizedMessage ?: "পুনরায় চেষ্টা করুন"}"
-            )
-          }
-        }
-      }
-    }
-
-  val membersPdfExportLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-      if (uri != null) {
-        val members = (membersState as? UiState.Success)?.data.orEmpty()
-        coroutineScope.launch {
-          val result =
-            withContext(Dispatchers.IO) {
-              FoundationPdfGenerator.writeMembersDirectoryPdfToUri(
-                context = context,
-                uri = uri,
-                members = members,
-              )
-            }
-          if (result.isSuccess) {
-            snackbarHostState.showSnackbar("সদস্য তালিকা PDF সফলভাবে সংরক্ষিত হয়েছে।")
-          } else {
-            snackbarHostState.showSnackbar(
-              "PDF তৈরি করতে সমস্যা হয়েছে: ${result.exceptionOrNull()?.localizedMessage ?: "পুনরায় চেষ্টা করুন"}"
-            )
-          }
-        }
-      }
-    }
-
   val triggerPdfExport: () -> Unit = {
     if (isAdmin) {
       val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -249,16 +199,6 @@ fun MainFoundationScreen() {
     } else {
       showModeDialog = true
     }
-  }
-
-  val triggerAidListPdfExport: () -> Unit = {
-    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    aidListPdfExportLauncher.launch("Hirapara_Aid_Chart_List_$dateStamp.pdf")
-  }
-
-  val triggerMembersPdfExport: () -> Unit = {
-    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    membersPdfExportLauncher.launch("Hirapara_Members_Directory_$dateStamp.pdf")
   }
 
   LaunchedEffect(isAdmin) {
@@ -549,7 +489,6 @@ fun MainFoundationScreen() {
                 onUpdateMemberPhoto = { member, newPhotoPath ->
                   viewModel.saveMember(member.copy(photoUri = newPhotoPath), isEdit = true)
                 },
-                onExportMembersPdf = triggerMembersPdfExport,
                 onRequestAdminUnlock = { showModeDialog = true },
               )
             2 ->
@@ -565,7 +504,6 @@ fun MainFoundationScreen() {
                 onDeleteAidCase = viewModel::deleteAidCase,
                 onAddAidContribution = viewModel::addAidContribution,
                 onDeleteAidContribution = viewModel::deleteAidContribution,
-                onExportPdfReport = triggerAidListPdfExport,
               )
             3 ->
               MeetingsScreen(

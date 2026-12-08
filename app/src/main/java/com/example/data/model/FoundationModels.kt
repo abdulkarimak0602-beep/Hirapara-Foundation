@@ -160,6 +160,17 @@ object FoundationLabels {
     }
   }
 
+  fun compactRoleLabel(role: String): String {
+    val labeled = memberRoleLabel(role)
+    return when {
+      labeled.equals("Advisor (উপদেষ্টা)", ignoreCase = true) -> "উপদেষ্টা"
+      labeled.endsWith(")") && labeled.contains(" (") -> {
+        labeled.substringBefore(" (").trim().ifEmpty { labeled }
+      }
+      else -> labeled
+    }
+  }
+
   fun memberStatusLabel(status: String): String =
     when (status) {
       "active" -> "সক্রিয়"
