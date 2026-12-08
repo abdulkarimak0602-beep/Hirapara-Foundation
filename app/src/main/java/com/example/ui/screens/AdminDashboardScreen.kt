@@ -211,7 +211,7 @@ fun AdminDashboardScreen(
     }
 
     // Unlocked Admin Dashboard
-    val verifiedDonations = donations.filter { it.status == "verified" }.sumOf { it.amountBdt }
+    val ongoingAidCount = aidCases.count { it.status != "disbursed" }
     val disbursedAid = aidCases.filter { it.status == "disbursed" }.sumOf { it.disbursedAmountBdt }
 
     Box(
@@ -267,7 +267,7 @@ fun AdminDashboardScreen(
               }
               Text(
                 text =
-                  "মোট সদস্য: ${members.size} জন • যাচাইকৃত অনুদান: ${FoundationLabels.formatBdt(verifiedDonations)} • বিতরণকৃত সহায়তা: ${FoundationLabels.formatBdt(disbursedAid)}",
+                  "মোট সদস্য: ${members.size} জন • চলমান সহায়তা: $ongoingAidCount টি • বিতরণকৃত সহায়তা: ${FoundationLabels.formatBdt(disbursedAid)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
               )
@@ -306,7 +306,7 @@ fun AdminDashboardScreen(
                   )
                   Text(
                     text =
-                      "সদস্যদের সকল অনুদানের তালিকা (${donations.size} টি) এবং মানবিক সহায়তার তথ্য (${aidCases.size} টি) একত্রে PDF রিপোর্ট হিসেবে সংরক্ষণ করুন।",
+                      "সদস্যদের পূর্ণাঙ্গ তালিকা (${members.size} জন) এবং মানবিক সহায়তার চার্ট ও তথ্য (${aidCases.size} টি) একত্রে PDF রিপোর্ট হিসেবে সংরক্ষণ করুন।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                   )
@@ -319,7 +319,7 @@ fun AdminDashboardScreen(
               ) {
                 Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("অনুদান ও সহায়তা PDF ডাউনলোড করুন")
+                Text("সদস্য ও সহায়তা PDF ডাউনলোড করুন")
               }
             }
           }
@@ -399,11 +399,13 @@ fun AdminDashboardScreen(
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                  text = "অনুদান: ${FoundationLabels.formatBdt(member.totalDonationBdt)}",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                )
+                if (member.phone.isNotBlank()) {
+                  Text(
+                    text = member.phone,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                }
               }
 
               Row(verticalAlignment = Alignment.CenterVertically) {

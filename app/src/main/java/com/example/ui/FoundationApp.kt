@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.VideoCall
@@ -87,7 +85,6 @@ import com.example.data.repository.FoundationRepository
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AidCasesScreen
 import com.example.ui.screens.DashboardScreen
-import com.example.ui.screens.DonationsScreen
 import com.example.ui.screens.MeetingsScreen
 import com.example.ui.screens.MemberRegistrationScreen
 import com.example.ui.screens.MembersScreen
@@ -110,12 +107,6 @@ private val FoundationTabs =
   listOf(
     NavTab("সারসংক্ষেপ", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_tab_dashboard"),
     NavTab("সদস্য", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_tab_members"),
-    NavTab(
-      "অনুদান",
-      Icons.Filled.AccountBalanceWallet,
-      Icons.Outlined.AccountBalanceWallet,
-      "nav_tab_donations",
-    ),
     NavTab(
       "সহায়তা",
       Icons.Filled.VolunteerActivism,
@@ -165,7 +156,6 @@ fun MainFoundationScreen() {
   var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
   var showMemberRegistration by rememberSaveable { mutableStateOf(false) }
   var editingMember by remember { mutableStateOf<Member?>(null) }
-  var triggerAddDonation by remember { mutableStateOf(false) }
   var showModeDialog by remember { mutableStateOf(false) }
 
   val context = LocalContext.current
@@ -178,6 +168,7 @@ fun MainFoundationScreen() {
         val members = (membersState as? UiState.Success)?.data.orEmpty()
         val donations = (donationsState as? UiState.Success)?.data.orEmpty()
         val aidCases = (aidCasesState as? UiState.Success)?.data.orEmpty()
+        val aidContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
         coroutineScope.launch {
           val result =
             withContext(Dispatchers.IO) {
@@ -187,10 +178,61 @@ fun MainFoundationScreen() {
                 members = members,
                 donations = donations,
                 aidCases = aidCases,
+                aidContributions = aidContributions,
               )
             }
           if (result.isSuccess) {
             snackbarHostState.showSnackbar("PDF রিপোর্ট সফলভাবে সংরক্ষিত হয়েছে।")
+          } else {
+            snackbarHostState.showSnackbar(
+              "PDF তৈরি করতে সমস্যা হয়েছে: ${result.exceptionOrNull()?.localizedMessage ?: "পুনরায় চেষ্টা করুন"}"
+            )
+          }
+        }
+      }
+    }
+
+  val aidListPdfExportLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+      if (uri != null) {
+        val aidCases = (aidCasesState as? UiState.Success)?.data.orEmpty()
+        val aidContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
+        coroutineScope.launch {
+          val result =
+            withContext(Dispatchers.IO) {
+              FoundationPdfGenerator.writeAidListChartPdfToUri(
+                context = context,
+                uri = uri,
+                aidCases = aidCases,
+                aidContributions = aidContributions,
+              )
+            }
+          if (result.isSuccess) {
+            snackbarHostState.showSnackbar("সহায়তা লিস্ট ও চার্ট PDF সফলভাবে সংরক্ষিত হয়েছে।")
+          } else {
+            snackbarHostState.showSnackbar(
+              "PDF তৈরি করতে সমস্যা হয়েছে: ${result.exceptionOrNull()?.localizedMessage ?: "পুনরায় চেষ্টা করুন"}"
+            )
+          }
+        }
+      }
+    }
+
+  val membersPdfExportLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+      if (uri != null) {
+        val members = (membersState as? UiState.Success)?.data.orEmpty()
+        coroutineScope.launch {
+          val result =
+            withContext(Dispatchers.IO) {
+              FoundationPdfGenerator.writeMembersDirectoryPdfToUri(
+                context = context,
+                uri = uri,
+                members = members,
+              )
+            }
+          if (result.isSuccess) {
+            snackbarHostState.showSnackbar("সদস্য তালিকা PDF সফলভাবে সংরক্ষিত হয়েছে।")
           } else {
             snackbarHostState.showSnackbar(
               "PDF তৈরি করতে সমস্যা হয়েছে: ${result.exceptionOrNull()?.localizedMessage ?: "পুনরায় চেষ্টা করুন"}"
@@ -209,11 +251,20 @@ fun MainFoundationScreen() {
     }
   }
 
+  val triggerAidListPdfExport: () -> Unit = {
+    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    aidListPdfExportLauncher.launch("Hirapara_Aid_Chart_List_$dateStamp.pdf")
+  }
+
+  val triggerMembersPdfExport: () -> Unit = {
+    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    membersPdfExportLauncher.launch("Hirapara_Members_Directory_$dateStamp.pdf")
+  }
+
   LaunchedEffect(isAdmin) {
     if (!isAdmin) {
       showMemberRegistration = false
       editingMember = null
-      triggerAddDonation = false
     }
   }
 
@@ -467,7 +518,6 @@ fun MainFoundationScreen() {
             0 ->
               DashboardScreen(
                 membersState = membersState,
-                donationsState = donationsState,
                 aidCasesState = aidCasesState,
                 aidContributionsState = aidContributionsState,
                 meetingsState = meetingsState,
@@ -483,22 +533,12 @@ fun MainFoundationScreen() {
                     showAdminDashboard = true
                   }
                 },
-                onQuickAddDonation = {
-                  if (isAdmin) {
-                    triggerAddDonation = true
-                    selectedTab = 2
-                  } else {
-                    showAdminDashboard = true
-                  }
-                },
                 onExportPdfReport = triggerPdfExport,
               )
             1 ->
               MembersScreen(
                 membersState = membersState,
-                donationsState = donationsState,
                 isAdmin = isAdmin,
-                isBusy = isBusy,
                 onOpenRegistration = { member ->
                   if (isAdmin) {
                     editingMember = member
@@ -506,25 +546,13 @@ fun MainFoundationScreen() {
                   }
                 },
                 onDeleteMember = viewModel::deleteMember,
-                onAddMemberDonation = viewModel::addDonation,
                 onUpdateMemberPhoto = { member, newPhotoPath ->
                   viewModel.saveMember(member.copy(photoUri = newPhotoPath), isEdit = true)
                 },
+                onExportMembersPdf = triggerMembersPdfExport,
+                onRequestAdminUnlock = { showModeDialog = true },
               )
             2 ->
-              DonationsScreen(
-                donationsState = donationsState,
-                members = (membersState as? UiState.Success)?.data.orEmpty(),
-                isAdmin = isAdmin,
-                isBusy = isBusy,
-                showAddDialogInitial = triggerAddDonation && isAdmin,
-                onConsumeAddDialogTrigger = { triggerAddDonation = false },
-                onAddDonation = viewModel::addDonation,
-                onVerifyDonation = viewModel::verifyDonation,
-                onDeleteDonation = viewModel::deleteDonation,
-                onExportPdfReport = triggerPdfExport,
-              )
-            3 ->
               AidCasesScreen(
                 aidCasesState = aidCasesState,
                 aidContributionsState = aidContributionsState,
@@ -537,9 +565,9 @@ fun MainFoundationScreen() {
                 onDeleteAidCase = viewModel::deleteAidCase,
                 onAddAidContribution = viewModel::addAidContribution,
                 onDeleteAidContribution = viewModel::deleteAidContribution,
-                onExportPdfReport = triggerPdfExport,
+                onExportPdfReport = triggerAidListPdfExport,
               )
-            4 ->
+            3 ->
               MeetingsScreen(
                 meetingsState = meetingsState,
                 minutesState = minutesState,
@@ -612,7 +640,7 @@ private fun AdminUnlockDialog(
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
           text =
-            "সাধারণ মোডে সদস্যরা সকল তথ্য শুধুমাত্র দেখতে পারবেন। নতুন সদস্য, অনুদান, সহায়তা বা সভার তথ্য যোগ করতে এডমিন পিন দিন।",
+            "সাধারণ মোডে সদস্যরা সকল তথ্য শুধুমাত্র দেখতে পারবেন। নতুন সদস্য, সহায়তা বা সভার তথ্য যোগ করতে এডমিন পিন দিন।",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

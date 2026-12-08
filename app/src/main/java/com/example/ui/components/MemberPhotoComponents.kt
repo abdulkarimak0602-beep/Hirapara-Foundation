@@ -41,6 +41,46 @@ object MemberPhotoStorage {
       destFile.absolutePath
     }
   }
+
+  fun createCameraCaptureFile(context: Context): File {
+    val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
+    return File(dir, "capture_${System.currentTimeMillis()}.jpg")
+  }
+
+  fun copyFileToInternalPhoto(context: Context, sourceFile: File): Result<String> {
+    return runCatching {
+      require(sourceFile.exists() && sourceFile.length() > 0L) { "ছবি সংরক্ষণ করা যায়নি।" }
+      val photosDir = File(context.filesDir, "member_photos").apply { mkdirs() }
+      val destFile = File(photosDir, "member_${System.currentTimeMillis()}.jpg")
+      sourceFile.inputStream().use { input ->
+        FileOutputStream(destFile).use { output ->
+          input.copyTo(output)
+        }
+      }
+      destFile.absolutePath
+    }
+  }
+}
+
+fun countryFlagEmoji(country: String): String {
+  val normalized = country.trim().lowercase()
+  return when {
+    normalized.contains("oman") -> "🇴🇲"
+    normalized.contains("uae") || normalized.contains("emirates") || normalized.contains("dubai") -> "🇦🇪"
+    normalized.contains("saudi") || normalized.contains("ksa") -> "🇸🇦"
+    normalized.contains("qatar") -> "🇶🇦"
+    normalized.contains("kuwait") -> "🇰🇼"
+    normalized.contains("bahrain") -> "🇧🇭"
+    normalized.contains("malaysia") -> "🇲🇾"
+    normalized.contains("united kingdom") || normalized == "uk" || normalized.contains("england") -> "🇬🇧"
+    normalized.contains("bangladesh") || normalized == "bd" -> "🇧🇩"
+    normalized.contains("usa") || normalized.contains("america") -> "🇺🇸"
+    normalized.contains("italy") -> "🇮🇹"
+    normalized.contains("singapore") -> "🇸🇬"
+    normalized.contains("france") -> "🇫🇷"
+    normalized.contains("canada") -> "🇨🇦"
+    else -> "🌍"
+  }
 }
 
 @Composable
@@ -49,6 +89,9 @@ fun MemberAvatar(
   fullName: String,
   memberCode: String = "",
   size: Dp = 48.dp,
+  shape: androidx.compose.ui.graphics.Shape = CircleShape,
+  borderColor: Color? = null,
+  borderWidth: Dp = 1.5.dp,
   modifier: Modifier = Modifier,
 ) {
   val hasValidPhoto =
@@ -71,8 +114,8 @@ fun MemberAvatar(
 
   Surface(
     modifier = modifier.size(size),
-    shape = CircleShape,
-    border = BorderStroke(1.5.dp, baseColor.copy(alpha = 0.4f)),
+    shape = shape,
+    border = BorderStroke(borderWidth, borderColor ?: baseColor.copy(alpha = 0.4f)),
     color = baseColor.copy(alpha = 0.14f),
   ) {
     if (hasValidPhoto) {
@@ -81,7 +124,7 @@ fun MemberAvatar(
         model = model,
         contentDescription = "$fullName এর প্রোফাইল ছবি",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize().clip(CircleShape),
+        modifier = Modifier.fillMaxSize().clip(shape),
       )
     } else {
       Box(

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.AidCase
 import com.example.data.model.AidContribution
 import com.example.data.model.Donation
@@ -22,7 +24,7 @@ import com.example.data.model.Member
     MeetingMinute::class,
     MeetingParticipant::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 abstract class FoundationDatabase : RoomDatabase() {
@@ -32,6 +34,15 @@ abstract class FoundationDatabase : RoomDatabase() {
     @Volatile
     private var INSTANCE: FoundationDatabase? = null
 
+    private val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE members ADD COLUMN bloodGroup TEXT NOT NULL DEFAULT ''")
+          db.execSQL("ALTER TABLE members ADD COLUMN emergencyContact TEXT NOT NULL DEFAULT ''")
+          db.execSQL("ALTER TABLE members ADD COLUMN joinDate TEXT NOT NULL DEFAULT ''")
+        }
+      }
+
     fun getInstance(context: Context): FoundationDatabase {
       return INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
@@ -39,6 +50,7 @@ abstract class FoundationDatabase : RoomDatabase() {
           FoundationDatabase::class.java,
           "hirapara_foundation.db",
         )
+          .addMigrations(MIGRATION_4_5)
           .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
           .also { INSTANCE = it }

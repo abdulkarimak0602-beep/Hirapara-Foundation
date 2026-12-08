@@ -10,6 +10,7 @@ import com.example.data.model.AidContribution
 import com.example.data.model.Donation
 import com.example.data.model.Member
 import com.example.ui.components.aggregateAidContributions
+import com.example.ui.components.countryFlagEmoji
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -245,5 +246,74 @@ class FoundationDatabaseTest {
     assertTrue(aggregated.any { it.memberCode == "MEM-005" && it.totalAmountBdt == 5000L })
 
     repository.deleteAidContribution(newId).getOrThrow()
+  }
+
+  @Test
+  fun `aid list chart aggregation groups and sorts ongoing and completed contributions`() = runTest {
+    repository.ensureSeeded()
+    val aidCases = repository.observeAidCases().first()
+    val ongoingIds = aidCases.filter { it.status != "disbursed" }.map { it.id }.toSet()
+    val completedIds = aidCases.filter { it.status == "disbursed" }.map { it.id }.toSet()
+    val ongoingId = ongoingIds.first()
+    val baseContributions = repository.observeAidContributions().first()
+    val extraContributions =
+      (1..5).map { idx ->
+        AidContribution(
+          id = 1000L + idx,
+          aidCaseId = ongoingId,
+          memberCode = "MEM-${100 + idx}",
+          memberName = "প্রবাসী সদস্য $idx",
+          amountBdt = 1000L * idx,
+          dateLabel = "২০২৬-১২-০৮",
+        )
+      }
+    val all = baseContributions + extraContributions
+
+    val ongoingShares = aggregateAidContributions(all.filter { it.aidCaseId in ongoingIds })
+    val completedShares = aggregateAidContributions(all.filter { it.aidCaseId in completedIds })
+
+    assertTrue(ongoingShares.isNotEmpty())
+    assertTrue(completedShares.isNotEmpty())
+    // Descending order by totalAmountBdt
+    assertTrue(
+      ongoingShares.zipWithNext().all { (a, b) -> a.totalAmountBdt >= b.totalAmountBdt }
+    )
+    assertTrue(
+      completedShares.zipWithNext().all { (a, b) -> a.totalAmountBdt >= b.totalAmountBdt }
+    )
+  }
+
+  @Test
+  fun `member bloodGroup emergencyContact joinDate persist and country flags map properly`() = runTest {
+    repository.ensureSeeded()
+    assertTrue(repository.unlockAdmin("2026"))
+
+    val createdId =
+      repository.createMember(
+        Member(
+          memberCode = "MEM-099",
+          fullName = "নুরুল আফসার",
+          role = "Advisor (উপদেষ্টা)",
+          country = "Oman",
+          villageArea = "হীরাপাড়া",
+          phone = "+968 9838 7729",
+          email = "abdur@example.com",
+          bloodGroup = "B+",
+          emergencyContact = "+8801811223344",
+          joinDate = "2026-10-25",
+          monthlyFeeBdt = 1000L,
+        )
+      ).getOrThrow()
+
+    val saved = repository.observeMembers().first().first { it.id == createdId }
+    assertEquals("B+", saved.bloodGroup)
+    assertEquals("+8801811223344", saved.emergencyContact)
+    assertEquals("2026-10-25", saved.joinDate)
+    assertEquals(1000L, saved.monthlyFeeBdt)
+    assertEquals("🇴🇲", countryFlagEmoji(saved.country))
+    assertEquals("🇦🇪", countryFlagEmoji("UAE"))
+    assertEquals("🇸🇦", countryFlagEmoji("Saudi Arabia"))
+
+    repository.deleteMember(createdId).getOrThrow()
   }
 }

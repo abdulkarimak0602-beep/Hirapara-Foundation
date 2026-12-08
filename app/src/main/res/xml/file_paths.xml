@@ -3,4 +3,10 @@
     <cache-path
         name="receipts"
         path="receipts/" />
+    <cache-path
+        name="camera_captures"
+        path="camera_captures/" />
+    <files-path
+        name="member_photos"
+        path="member_photos/" />
 </paths>

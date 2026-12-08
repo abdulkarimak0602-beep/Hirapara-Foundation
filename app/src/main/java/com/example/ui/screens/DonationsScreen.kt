@@ -445,6 +445,7 @@ private fun AddDonationSheet(
   var receiptNo by remember { mutableStateOf(suggestedReceipt) }
   var dateLabel by remember { mutableStateOf(todayLabel) }
   var category by remember { mutableStateOf("monthly_subscription") }
+  var customPurpose by remember { mutableStateOf("") }
   var paymentMethod by remember { mutableStateOf("bKash") }
   var notes by remember { mutableStateOf("") }
   var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -511,9 +512,21 @@ private fun AddDonationSheet(
           "medical_aid" to "চিকিৎসা",
           "education" to "শিক্ষা",
           "general" to "সাধারণ",
+          "custom" to "অন্যান্য (লিখুন)",
         ).forEach { (key, label) ->
           FilterChip(selected = category == key, onClick = { category = key }, label = { Text(label) })
         }
+      }
+
+      if (category == "custom") {
+        OutlinedTextField(
+          value = customPurpose,
+          onValueChange = { customPurpose = it },
+          label = { Text("বাবদ / সহায়তার নাম *") },
+          placeholder = { Text("যেমন: মসজিদের এসির জন্য সহায়তা") },
+          modifier = Modifier.fillMaxWidth().testTag("donation_custom_purpose_input"),
+          singleLine = true,
+        )
       }
 
       Text("মাধ্যম", style = MaterialTheme.typography.labelLarge)
@@ -557,11 +570,17 @@ private fun AddDonationSheet(
               errorMsg = "দাতার নাম, সঠিক টাকা ও রসিদ নম্বর দিন।"
               return@Button
             }
+            if (category == "custom" && customPurpose.trim().isEmpty()) {
+              errorMsg = "অনুগ্রহ করে বাবদ বা সহায়তার নাম লিখুন।"
+              return@Button
+            }
+            val finalCategory =
+              if (category == "custom") customPurpose.trim() else category
             onSubmit(
               Donation(
                 donorName = donorName.trim(),
                 memberCode = memberCode.trim(),
-                category = category,
+                category = finalCategory,
                 amountBdt = amount,
                 paymentMethod = paymentMethod,
                 receiptNo = receiptNo.trim(),

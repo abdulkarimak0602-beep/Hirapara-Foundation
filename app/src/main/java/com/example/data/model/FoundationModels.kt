@@ -20,6 +20,9 @@ data class Member(
   val villageArea: String = "",
   val totalDonationBdt: Long = 0L,
   val monthlyFeeBdt: Long = 0L,
+  val bloodGroup: String = "",
+  val emergencyContact: String = "",
+  val joinDate: String = "",
   val status: String = "active",
   val photoUri: String = "",
   val notes: String = "",
@@ -163,15 +166,18 @@ object FoundationLabels {
       else -> "নিস্ক্রিয়"
     }
 
-  fun donationCategoryLabel(category: String): String =
-    when (category) {
+  fun donationCategoryLabel(category: String): String {
+    val clean = category.trim()
+    return when (clean) {
       "monthly_subscription" -> "মাসিক চাঁদা"
       "zakat_fitrah" -> "যাকাত ও ফিতরা"
       "emergency_relief" -> "জরুরি ত্রাণ"
       "medical_aid" -> "চিকিৎসা সহায়তা"
       "education" -> "শিক্ষা বৃত্তি"
-      else -> "সাধারণ অনুদান"
+      "general", "" -> "সাধারণ অনুদান"
+      else -> clean
     }
+  }
 
   fun donationStatusLabel(status: String): String =
     when (status) {

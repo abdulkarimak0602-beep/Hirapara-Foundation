@@ -37,8 +37,11 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ContactPhone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -74,6 +77,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.Member
 import com.example.ui.components.MemberAvatar
 import com.example.ui.components.MemberPhotoStorage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,9 +115,26 @@ fun MemberRegistrationScreen(
     remember(initialMember?.id) {
       mutableStateOf(initialMember?.villageArea ?: "মুছাপুর, সন্দ্বীপ")
     }
-  var totalDonationText by
+  var bloodGroup by
     remember(initialMember?.id) {
-      mutableStateOf((initialMember?.totalDonationBdt ?: 0L).toString())
+      mutableStateOf(initialMember?.bloodGroup.orEmpty())
+    }
+  var emergencyContact by
+    remember(initialMember?.id) {
+      mutableStateOf(initialMember?.emergencyContact.orEmpty())
+    }
+  val defaultJoinDate = remember {
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+  }
+  var joinDate by
+    remember(initialMember?.id) {
+      mutableStateOf(
+        initialMember?.joinDate?.takeIf { it.isNotBlank() }
+          ?: initialMember?.createdAt?.let {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it))
+          }
+          ?: defaultJoinDate
+      )
     }
   var monthlyFeeText by
     remember(initialMember?.id) {
@@ -315,14 +338,38 @@ fun MemberRegistrationScreen(
               )
 
               OutlinedTextField(
-                value = totalDonationText,
-                onValueChange = { totalDonationText = it.filter(Char::isDigit) },
-                label = { Text("মোট অনুদান (৳)") },
-                modifier = Modifier.weight(1f).testTag("reg_total_donation_input"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                value = joinDate,
+                onValueChange = { joinDate = it },
+                label = { Text("যোগদানের তারিখ") },
+                placeholder = { Text("2026-10-25") },
+                leadingIcon = { Icon(Icons.Filled.CalendarToday, contentDescription = null) },
+                modifier = Modifier.weight(1f).testTag("reg_join_date_input"),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
               )
+            }
+
+            OutlinedTextField(
+              value = bloodGroup,
+              onValueChange = { bloodGroup = it },
+              label = { Text("রক্তের গ্রুপ (Blood Group)") },
+              placeholder = { Text("যেমন: B+") },
+              leadingIcon = { Icon(Icons.Filled.WaterDrop, contentDescription = null) },
+              modifier = Modifier.fillMaxWidth().testTag("reg_blood_group_input"),
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              listOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-").forEach { bg ->
+                FilterChip(
+                  selected = bloodGroup.equals(bg, ignoreCase = true),
+                  onClick = { bloodGroup = if (bloodGroup.equals(bg, ignoreCase = true)) "" else bg },
+                  label = { Text(bg, style = MaterialTheme.typography.labelSmall) },
+                )
+              }
             }
 
             OutlinedTextField(
@@ -474,6 +521,18 @@ fun MemberRegistrationScreen(
               shape = RoundedCornerShape(14.dp),
             )
 
+            OutlinedTextField(
+              value = emergencyContact,
+              onValueChange = { emergencyContact = it },
+              label = { Text("দেশে জরুরি যোগাযোগ (ঐচ্ছিক)") },
+              placeholder = { Text("+8801...") },
+              leadingIcon = { Icon(Icons.Filled.ContactPhone, contentDescription = null) },
+              modifier = Modifier.fillMaxWidth().testTag("reg_emergency_contact_input"),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+            )
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               OutlinedTextField(
                 value = email,
@@ -488,8 +547,8 @@ fun MemberRegistrationScreen(
               OutlinedTextField(
                 value = monthlyFeeText,
                 onValueChange = { monthlyFeeText = it.filter(Char::isDigit) },
-                label = { Text("মাসিক চাঁদা (৳)") },
-                modifier = Modifier.weight(0.8f).testTag("reg_fee_input"),
+                label = { Text("মাসিক প্রতিশ্রুতি (৳)") },
+                modifier = Modifier.weight(0.9f).testTag("reg_fee_input"),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
@@ -575,7 +634,9 @@ fun MemberRegistrationScreen(
                   villageArea = cleanArea,
                   phone = cleanPhone,
                   email = email.trim(),
-                  totalDonationBdt = totalDonationText.toLongOrNull() ?: 0L,
+                  bloodGroup = bloodGroup.trim(),
+                  emergencyContact = emergencyContact.trim(),
+                  joinDate = joinDate.trim().ifEmpty { defaultJoinDate },
                   monthlyFeeBdt = monthlyFeeText.toLongOrNull() ?: 0L,
                   status = status,
                   photoUri = photoUri,

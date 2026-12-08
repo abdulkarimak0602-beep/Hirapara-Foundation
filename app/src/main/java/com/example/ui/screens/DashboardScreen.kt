@@ -31,11 +31,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PendingActions
@@ -80,13 +78,11 @@ import com.example.data.model.Meeting
 import com.example.data.model.Member
 import com.example.ui.UiState
 import com.example.ui.components.ChartJewelPalette
-import com.example.ui.components.MemberAidContributionChartCard
 import com.example.ui.components.OfficialPadPreviewDialog
 
 @Composable
 fun DashboardScreen(
   membersState: UiState<List<Member>>,
-  donationsState: UiState<List<Donation>>,
   aidCasesState: UiState<List<AidCase>>,
   aidContributionsState: UiState<List<AidContribution>>,
   meetingsState: UiState<List<Meeting>>,
@@ -95,11 +91,9 @@ fun DashboardScreen(
   onOpenAdminDashboard: () -> Unit,
   onEnterMeetingRoom: (Long) -> Unit,
   onQuickAddMember: () -> Unit,
-  onQuickAddDonation: () -> Unit,
   onExportPdfReport: () -> Unit,
 ) {
   val members = (membersState as? UiState.Success)?.data.orEmpty()
-  val donations = (donationsState as? UiState.Success)?.data.orEmpty()
   val aidCases = (aidCasesState as? UiState.Success)?.data.orEmpty()
   val aidContributions = (aidContributionsState as? UiState.Success)?.data.orEmpty()
   val meetings = (meetingsState as? UiState.Success)?.data.orEmpty()
@@ -107,12 +101,9 @@ fun DashboardScreen(
 
   val isLoading =
     membersState is UiState.Loading ||
-      donationsState is UiState.Loading ||
       aidCasesState is UiState.Loading ||
       meetingsState is UiState.Loading
 
-  val totalVerifiedDonations = donations.filter { it.status == "verified" }.sumOf { it.amountBdt }
-  val totalPendingDonations = donations.filter { it.status == "pending" }.sumOf { it.amountBdt }
   val ongoingAidCases = remember(aidCases) { aidCases.filter { it.status != "disbursed" } }
   val completedAidCases = remember(aidCases) { aidCases.filter { it.status == "disbursed" } }
 
@@ -129,9 +120,9 @@ fun DashboardScreen(
     }
 
   val totalOngoingCollected = ongoingContributions.sumOf { it.amountBdt }
+  val totalAllAidCollected = aidContributions.sumOf { it.amountBdt }
   val totalDisbursedAid = completedAidCases.sumOf { it.disbursedAmountBdt }
-  val totalFundInflow = totalVerifiedDonations + totalOngoingCollected
-  val netFundBalance = (totalFundInflow - totalDisbursedAid).coerceAtLeast(0L)
+  val netFundBalance = (totalAllAidCollected - totalDisbursedAid).coerceAtLeast(0L)
 
   val activeMembersCount = members.count { it.status == "active" }
   val countriesBreakdown =
@@ -141,12 +132,6 @@ fun DashboardScreen(
       .entries
       .sortedByDescending { it.value }
       .take(6)
-
-  val topDonors =
-    members
-      .filter { it.totalDonationBdt > 0L }
-      .sortedByDescending { it.totalDonationBdt }
-      .take(3)
 
   val activeOrNextMeeting =
     meetings.firstOrNull { it.status == "live" } ?: meetings.firstOrNull { it.status == "scheduled" }
@@ -295,20 +280,12 @@ fun DashboardScreen(
                   tint = Color(0xFFA7F3D0),
                 )
               }
-
-              if (totalPendingDonations > 0L) {
-                Text(
-                  text = "অপেক্ষমাণ রসিদ: ${FoundationLabels.formatBdt(totalPendingDonations)}",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFFFDE68A),
-                )
-              }
             }
           }
         }
       }
 
-      // 2. 3D Tactile Navigation Toggles (Replaces Bottom Bar)
+      // 2. 3D Tactile Navigation Toggles (সদস্য, সহায়তা, সভা)
       item {
         Row(
           modifier = Modifier.fillMaxWidth().testTag("dashboard_3d_nav_toggles"),
@@ -325,20 +302,11 @@ fun DashboardScreen(
           )
           Tactile3DNavToggle(
             modifier = Modifier.weight(1f),
-            icon = Icons.Filled.AccountBalanceWallet,
-            label = "অনুদান",
-            topGradient = listOf(Color(0xFF6366F1), Color(0xFF7C3AED)),
-            baseColor = Color(0xFF4338CA),
-            onClick = { onNavigateTab(2) },
-            testTag = "nav_toggle_3d_donations",
-          )
-          Tactile3DNavToggle(
-            modifier = Modifier.weight(1f),
             icon = Icons.Filled.VolunteerActivism,
             label = "সহায়তা",
             topGradient = listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
             baseColor = Color(0xFFC2410C),
-            onClick = { onNavigateTab(3) },
+            onClick = { onNavigateTab(2) },
             testTag = "nav_toggle_3d_aid",
           )
           Tactile3DNavToggle(
@@ -347,7 +315,7 @@ fun DashboardScreen(
             label = "সভা",
             topGradient = listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)),
             baseColor = Color(0xFF1D4ED8),
-            onClick = { onNavigateTab(4) },
+            onClick = { onNavigateTab(3) },
             testTag = "nav_toggle_3d_meetings",
           )
         }
@@ -377,14 +345,6 @@ fun DashboardScreen(
               testTag = "dashboard_add_member_btn",
             )
             Tactile3DActionPill(
-              icon = Icons.Filled.AccountBalanceWallet,
-              label = "অনুদান যোগ",
-              topGradient = listOf(Color(0xFFF59E0B), Color(0xFFD97706)),
-              baseColor = Color(0xFF92400E),
-              onClick = onQuickAddDonation,
-              testTag = "dashboard_add_donation_btn",
-            )
-            Tactile3DActionPill(
               icon = Icons.Filled.PictureAsPdf,
               label = "PDF রিপোর্ট",
               topGradient = listOf(Color(0xFFEC4899), Color(0xFFDB2777)),
@@ -396,36 +356,20 @@ fun DashboardScreen(
         }
       }
 
-      // 3. Colorful 3D 2x2 Summary KPI Grid
+      // 3. Colorful 3D Summary KPI Grid (সদস্য, চলমান সহায়তা, বিতরণ সম্পূর্ণ)
       item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Row(
+          Tactile3DKpiCard(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Tactile3DKpiCard(
-              modifier = Modifier.weight(1f),
-              icon = Icons.Filled.Groups,
-              title = "মোট সদস্য",
-              value = "${members.size} জন",
-              subtitle = "সক্রিয় $activeMembersCount • ${countriesBreakdown.size}+ দেশ",
-              gradient = listOf(Color(0xFF14B8A6), Color(0xFF059669)),
-              baseColor = Color(0xFF065F46),
-              onClick = { onNavigateTab(1) },
-              testTag = "kpi_members_card",
-            )
-            Tactile3DKpiCard(
-              modifier = Modifier.weight(1f),
-              icon = Icons.Filled.AccountBalanceWallet,
-              title = "মোট অনুদান",
-              value = FoundationLabels.formatBdt(totalVerifiedDonations),
-              subtitle = "${donations.size} টি যাচাইকৃত রসিদ",
-              gradient = listOf(Color(0xFF6366F1), Color(0xFF7C3AED)),
-              baseColor = Color(0xFF4338CA),
-              onClick = { onNavigateTab(2) },
-              testTag = "kpi_donations_card",
-            )
-          }
+            icon = Icons.Filled.Groups,
+            title = "মোট নিবন্ধিত সদস্য",
+            value = "${members.size} জন",
+            subtitle = "সক্রিয় $activeMembersCount জন • ${countriesBreakdown.size}+ প্রবাসী দেশ",
+            gradient = listOf(Color(0xFF14B8A6), Color(0xFF059669)),
+            baseColor = Color(0xFF065F46),
+            onClick = { onNavigateTab(1) },
+            testTag = "kpi_members_card",
+          )
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -438,7 +382,7 @@ fun DashboardScreen(
               subtitle = "সংগৃহীত ${FoundationLabels.formatBdt(totalOngoingCollected)}",
               gradient = listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
               baseColor = Color(0xFFB45309),
-              onClick = { onNavigateTab(3) },
+              onClick = { onNavigateTab(2) },
               testTag = "kpi_ongoing_aid_card",
             )
             Tactile3DKpiCard(
@@ -449,75 +393,14 @@ fun DashboardScreen(
               subtitle = "প্রদত্ত ${FoundationLabels.formatBdt(totalDisbursedAid)}",
               gradient = listOf(Color(0xFF0EA5E9), Color(0xFF0284C7)),
               baseColor = Color(0xFF0369A1),
-              onClick = { onNavigateTab(3) },
+              onClick = { onNavigateTab(2) },
               testTag = "kpi_completed_aid_card",
             )
           }
         }
       }
 
-      // 4. Dedicated Two-Column Aid Charts: চলমান সহায়তা & বিতরণ সম্পূর্ণ সহায়তা
-      item {
-        if (isWideScreen) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top,
-          ) {
-            MemberAidContributionChartCard(
-              modifier = Modifier.weight(1f),
-              title = "চলমান সহায়তা (চার্ট)",
-              subtitle = "চলমান সহায়তায় সদস্যদের অবদান",
-              badgeText = "${ongoingAidCases.size} টি চলমান",
-              headerGradient = listOf(Color(0xFFD97706), Color(0xFFEA580C)),
-              accentColor = Color(0xFFD97706),
-              contributions = ongoingContributions,
-              actionLabel = "চলমান কলাম দেখুন →",
-              onAction = { onNavigateTab(3) },
-              testTag = "dashboard_ongoing_aid_chart",
-            )
-            MemberAidContributionChartCard(
-              modifier = Modifier.weight(1f),
-              title = "বিতরণ সম্পূর্ণ (চার্ট)",
-              subtitle = "সম্পন্ন সহায়তায় সদস্যদের অবদান",
-              badgeText = "${completedAidCases.size} টি সম্পন্ন",
-              headerGradient = listOf(Color(0xFF059669), Color(0xFF0D9488)),
-              accentColor = Color(0xFF059669),
-              contributions = completedContributions,
-              actionLabel = "সম্পন্ন কলাম দেখুন →",
-              onAction = { onNavigateTab(3) },
-              testTag = "dashboard_completed_aid_chart",
-            )
-          }
-        } else {
-          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            MemberAidContributionChartCard(
-              title = "চলমান সহায়তা — সদস্য অবদান চার্ট",
-              subtitle = "চলমান সহায়তায় কে কত টাকা দিয়েছেন",
-              badgeText = "${ongoingAidCases.size} টি চলমান",
-              headerGradient = listOf(Color(0xFFD97706), Color(0xFFEA580C)),
-              accentColor = Color(0xFFD97706),
-              contributions = ongoingContributions,
-              actionLabel = "চলমান সহায়তা কলাম দেখুন →",
-              onAction = { onNavigateTab(3) },
-              testTag = "dashboard_ongoing_aid_chart",
-            )
-            MemberAidContributionChartCard(
-              title = "বিতরণ সম্পূর্ণ — সদস্য অবদান চার্ট",
-              subtitle = "সম্পন্ন সহায়তায় কে কত টাকা দিয়েছেন",
-              badgeText = "${completedAidCases.size} টি সম্পন্ন",
-              headerGradient = listOf(Color(0xFF059669), Color(0xFF0D9488)),
-              accentColor = Color(0xFF059669),
-              contributions = completedContributions,
-              actionLabel = "বিতরণ সম্পূর্ণ কলাম দেখুন →",
-              onAction = { onNavigateTab(3) },
-              testTag = "dashboard_completed_aid_chart",
-            )
-          }
-        }
-      }
-
-      // 5. Live Meeting Room Spotlight
+      // 4. Live Meeting Room Spotlight
       if (activeOrNextMeeting != null) {
         item {
           Card(
@@ -607,92 +490,7 @@ fun DashboardScreen(
         }
       }
 
-      // 6. Top Donors Spotlight
-      if (topDonors.isNotEmpty()) {
-        item {
-          Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors =
-              CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-          ) {
-            Column(
-              modifier = Modifier.padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Filled.EmojiEvents,
-                    contentDescription = null,
-                    tint = Color(0xFFD97706),
-                  )
-                  Text(
-                    text = "শীর্ষ অনুদানদাতা সদস্যবৃন্দ",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                  )
-                }
-                Icon(
-                  imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(18.dp).clickable { onNavigateTab(2) },
-                )
-              }
-
-              topDonors.forEachIndexed { idx, donor ->
-                val badgeColor = ChartJewelPalette[idx % ChartJewelPalette.size]
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = MaterialTheme.colorScheme.surface,
-                  modifier = Modifier.fillMaxWidth().clickable { onNavigateTab(1) },
-                ) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = "${donor.memberCode} • ${donor.fullName}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                      )
-                      Text(
-                        text = "${FoundationLabels.memberRoleLabel(donor.role)} • ${donor.country}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                    Surface(
-                      shape = RoundedCornerShape(50),
-                      color = badgeColor.copy(alpha = 0.14f),
-                    ) {
-                      Text(
-                        text = FoundationLabels.formatBdt(donor.totalDonationBdt),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 7. Colorful Expatriate Country Breakdown
+      // 5. Colorful Expatriate Country Breakdown
       item {
         Card(
           modifier = Modifier.fillMaxWidth(),

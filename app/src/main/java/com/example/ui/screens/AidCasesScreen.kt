@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -78,7 +78,6 @@ import com.example.data.model.Member
 import com.example.ui.UiState
 import com.example.ui.components.ChartJewelPalette
 import com.example.ui.components.DonationReceiptPreviewDialog
-import com.example.ui.components.MemberAidContributionChartCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -257,29 +256,36 @@ fun AidCasesScreen(
               }
             }
 
-            if (isAdmin) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              if (isAdmin) {
                 Button(
                   onClick = { showAddSheet = true },
-                  modifier = Modifier.weight(1f).height(46.dp).testTag("add_aid_case_button"),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("add_aid_case_button"),
                   shape = RoundedCornerShape(12.dp),
                 ) {
                   Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                   Spacer(Modifier.width(6.dp))
-                  Text("নতুন সহায়তা আবেদন")
+                  Text("নতুন সহায়তা আবেদন", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(
-                  onClick = onExportPdfReport,
-                  modifier = Modifier.height(46.dp).testTag("aid_pdf_export_btn"),
-                  shape = RoundedCornerShape(12.dp),
-                ) {
-                  Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(Modifier.width(4.dp))
-                  Text("PDF")
-                }
+              }
+              FilledTonalButton(
+                onClick = onExportPdfReport,
+                modifier =
+                  Modifier
+                    .then(if (isAdmin) Modifier else Modifier.fillMaxWidth())
+                    .height(48.dp)
+                    .testTag("aid_pdf_export_btn"),
+                shape = RoundedCornerShape(12.dp),
+              ) {
+                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                  text = if (isAdmin) "PDF চার্ট" else "সহায়তা লিস্ট ও চার্ট PDF ডাউনলোড",
+                  fontWeight = FontWeight.SemiBold,
+                )
               }
             }
 
@@ -317,17 +323,6 @@ fun AidCasesScreen(
                 contentPadding = PaddingValues(bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
               ) {
-                item {
-                  MemberAidContributionChartCard(
-                    title = "চলমান সহায়তা — সদস্য চার্ট",
-                    subtitle = "চলমান কার্যক্রমে কে কত সহায়তা করেছেন",
-                    badgeText = "${ongoingCases.size} টি চলমান",
-                    headerGradient = OngoingGradient,
-                    accentColor = OngoingAccent,
-                    contributions = ongoingContributions,
-                    testTag = "ongoing_aid_member_chart",
-                  )
-                }
                 if (ongoingCases.isEmpty()) {
                   item {
                     EmptyColumnNotice(text = "বর্তমানে কোনো চলমান সহায়তা কার্যক্রম নেই।")
@@ -356,17 +351,6 @@ fun AidCasesScreen(
                 contentPadding = PaddingValues(bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
               ) {
-                item {
-                  MemberAidContributionChartCard(
-                    title = "বিতরণ সম্পূর্ণ — সদস্য চার্ট",
-                    subtitle = "সম্পন্ন সহায়তায় কে কত অবদান রেখেছেন",
-                    badgeText = "${completedCases.size} টি সম্পন্ন",
-                    headerGradient = CompletedGradient,
-                    accentColor = CompletedAccent,
-                    contributions = completedContributions,
-                    testTag = "completed_aid_member_chart",
-                  )
-                }
                 if (completedCases.isEmpty()) {
                   item {
                     EmptyColumnNotice(text = "এখনো কোনো বিতরণ সম্পূর্ণ সহায়তা রেকর্ড নেই।")
@@ -396,17 +380,6 @@ fun AidCasesScreen(
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               if (activeColumnTab == "both" || activeColumnTab == "ongoing") {
-                item(key = "ongoing_header_chart") {
-                  MemberAidContributionChartCard(
-                    title = "চলমান সহায়তা — সদস্য চার্ট",
-                    subtitle = "চলমান সহায়তায় কে কত অবদান রেখেছেন",
-                    badgeText = "${ongoingCases.size} টি চলমান",
-                    headerGradient = OngoingGradient,
-                    accentColor = OngoingAccent,
-                    contributions = ongoingContributions,
-                    testTag = "ongoing_aid_member_chart",
-                  )
-                }
                 if (ongoingCases.isEmpty()) {
                   item(key = "ongoing_empty") {
                     EmptyColumnNotice(text = "বর্তমানে কোনো চলমান সহায়তা কার্যক্রম নেই।")
@@ -436,17 +409,6 @@ fun AidCasesScreen(
               }
 
               if (activeColumnTab == "both" || activeColumnTab == "completed") {
-                item(key = "completed_header_chart") {
-                  MemberAidContributionChartCard(
-                    title = "বিতরণ সম্পূর্ণ — সদস্য চার্ট",
-                    subtitle = "সম্পন্ন সহায়তায় কে কত অবদান রেখেছেন",
-                    badgeText = "${completedCases.size} টি সম্পন্ন",
-                    headerGradient = CompletedGradient,
-                    accentColor = CompletedAccent,
-                    contributions = completedContributions,
-                    testTag = "completed_aid_member_chart",
-                  )
-                }
                 if (completedCases.isEmpty()) {
                   item(key = "completed_empty") {
                     EmptyColumnNotice(text = "এখনো কোনো বিতরণ সম্পূর্ণ সহায়তা রেকর্ড নেই।")
@@ -565,6 +527,8 @@ fun AidCasesScreen(
         }
       }
     val yearPart = contribution.dateLabel.take(4).ifBlank { "2025" }
+    val aidTitle =
+      aidCase.beneficiaryName.trim().ifBlank { FoundationLabels.aidCategoryLabel(aidCase.category) }
     val receiptDonation =
       remember(aidCase, contribution) {
         Donation(
@@ -572,8 +536,7 @@ fun AidCasesScreen(
           receiptNo = "HP-AID-${contribution.id.toString().padStart(3, '0')}-$yearPart",
           donorName = contribution.memberName,
           memberCode = contribution.memberCode,
-          category =
-            "মানবিক সহায়তা: ${aidCase.beneficiaryName} (${FoundationLabels.aidCategoryLabel(aidCase.category)})",
+          category = aidTitle,
           amountBdt = contribution.amountBdt,
           paymentMethod = "সহায়তা অনুদান",
           dateLabel = contribution.dateLabel.ifBlank { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) },
@@ -619,185 +582,200 @@ private fun AidCaseCard(
   onShareReceipt: (AidContribution) -> Unit,
 ) {
   val isDisbursed = aidCase.status == "disbursed"
+  val headerGradient = if (isDisbursed) CompletedGradient else OngoingGradient
   val accentColor = if (isDisbursed) CompletedAccent else OngoingAccent
   val collectedTotal = contributions.sumOf { it.amountBdt }
-  val targetAmount =
-    if (isDisbursed) aidCase.disbursedAmountBdt.coerceAtLeast(1L)
-    else aidCase.requestedAmountBdt.coerceAtLeast(1L)
-  val progress =
-    if (isDisbursed) 1f else (collectedTotal.toFloat() / targetAmount.toFloat()).coerceIn(0f, 1f)
 
   Card(
     modifier = Modifier.fillMaxWidth().testTag("aid_card_${aidCase.id}"),
-    shape = RoundedCornerShape(18.dp),
-    colors =
-      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    shape = RoundedCornerShape(22.dp),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
   ) {
-    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // Colorful Gradient Header Banner
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(headerGradient))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Box(
-              modifier = Modifier.size(10.dp).clip(CircleShape).background(accentColor)
-            )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.Top,
+        ) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
               text = aidCase.beneficiaryName,
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
+              color = Color.White,
+            )
+            Text(
+              text = "${FoundationLabels.aidCategoryLabel(aidCase.category)} • ${aidCase.villageArea}",
+              style = MaterialTheme.typography.labelSmall,
+              color = Color.White.copy(alpha = 0.9f),
             )
           }
+          Spacer(Modifier.width(8.dp))
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White.copy(alpha = 0.22f),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              horizontalAlignment = Alignment.End,
+            ) {
+              Text(
+                text =
+                  FoundationLabels.formatBdt(
+                    if (isDisbursed) aidCase.disbursedAmountBdt else aidCase.requestedAmountBdt
+                  ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+              )
+              Text(
+                text = if (isDisbursed) "বিতরণ সম্পন্ন" else "লক্ষ্যমাত্রা",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.9f),
+              )
+            }
+          }
+        }
+      }
+
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (aidCase.description.isNotBlank()) {
           Text(
-            text = "${FoundationLabels.aidCategoryLabel(aidCase.category)} • ${aidCase.villageArea}",
+            text = aidCase.description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        Column(horizontalAlignment = Alignment.End) {
-          Text(
-            text =
-              FoundationLabels.formatBdt(
-                if (isDisbursed) aidCase.disbursedAmountBdt else aidCase.requestedAmountBdt
-              ),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = accentColor,
-          )
-          Text(
-            text = if (isDisbursed) "বিতরণ সম্পন্ন" else "লক্ষ্যমাত্রা",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
 
-      if (aidCase.description.isNotBlank()) {
-        Text(
-          text = aidCase.description,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      // Collected Amount Summary Strip (No horizontal bar, no percentage)
-      Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = accentColor.copy(alpha = 0.1f),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "সদস্যদের মোট সহায়তা",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Text(
-            text = FoundationLabels.formatBdt(collectedTotal),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accentColor,
-          )
-        }
-      }
-
-      // Member-wise Contributions List inside the Aid Case
-      if (contributions.isNotEmpty()) {
+        // Collected Amount Summary Strip (No horizontal bar, no percentage)
         Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(12.dp),
+          color = accentColor.copy(alpha = 0.12f),
+          border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "সদস্যদের সহায়তা তালিকা (${contributions.size} জন)",
+              text = "সদস্যদের মোট সহায়তা (${contributions.size} জন)",
               style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+              text = FoundationLabels.formatBdt(collectedTotal),
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+            )
+          }
+        }
+
+        // Colorful Jewel-Palette Member Contributions List (Matching Reference Design)
+        if (contributions.isNotEmpty()) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             contributions.forEachIndexed { idx, item ->
               val chipColor = ChartJewelPalette[idx % ChartJewelPalette.size]
-              Row(
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = chipColor.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, chipColor.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Row(
-                  modifier = Modifier.weight(1f),
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                  Box(
-                    modifier = Modifier.size(8.dp).clip(CircleShape).background(chipColor)
-                  )
-                  Text(
-                    text =
-                      if (item.memberCode.isNotBlank()) "${item.memberCode} • ${item.memberName}"
-                      else item.memberName,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Text(
-                    text = FoundationLabels.formatBdt(item.amountBdt),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = chipColor,
-                  )
-                  Surface(
-                    onClick = { onShareReceipt(item) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF059669).copy(alpha = 0.14f),
-                    modifier = Modifier.testTag("aid_contrib_receipt_btn_${item.id}"),
+                  Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    Row(
-                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Filled.ReceiptLong,
-                        contentDescription = "অনুদানের রসিদ দিন",
-                        tint = Color(0xFF059669),
-                        modifier = Modifier.size(14.dp),
-                      )
-                      Text(
-                        text = "রসিদ",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF059669),
-                      )
+                    Box(
+                      modifier = Modifier.size(10.dp).clip(CircleShape).background(chipColor)
+                    )
+                    if (item.memberCode.isNotBlank()) {
+                      Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = chipColor.copy(alpha = 0.2f),
+                      ) {
+                        Text(
+                          text = item.memberCode,
+                          style = MaterialTheme.typography.labelSmall,
+                          fontWeight = FontWeight.Bold,
+                          color = chipColor,
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                      }
                     }
+                    Text(
+                      text = item.memberName,
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = FontWeight.SemiBold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   }
-                  if (isAdmin) {
-                    IconButton(
-                      onClick = { onDeleteContribution(item.id) },
-                      modifier = Modifier.size(32.dp),
+                  Spacer(Modifier.width(6.dp))
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Text(
+                      text = FoundationLabels.formatBdt(item.amountBdt),
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = chipColor,
+                    )
+                    Surface(
+                      onClick = { onShareReceipt(item) },
+                      shape = RoundedCornerShape(8.dp),
+                      color = Color(0xFF059669).copy(alpha = 0.18f),
+                      modifier = Modifier.testTag("aid_contrib_receipt_btn_${item.id}"),
                     ) {
-                      Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "সদস্যের অবদান মুছুন",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(15.dp),
-                      )
+                      Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Filled.ReceiptLong,
+                          contentDescription = "অনুদানের রসিদ দিন",
+                          tint = Color(0xFF059669),
+                          modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                          text = "রসিদ",
+                          style = MaterialTheme.typography.labelSmall,
+                          fontWeight = FontWeight.Bold,
+                          color = Color(0xFF059669),
+                        )
+                      }
+                    }
+                    if (isAdmin) {
+                      IconButton(
+                        onClick = { onDeleteContribution(item.id) },
+                        modifier = Modifier.size(32.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Filled.Close,
+                          contentDescription = "সদস্যের অবদান মুছুন",
+                          tint = MaterialTheme.colorScheme.error,
+                          modifier = Modifier.size(15.dp),
+                        )
+                      }
                     }
                   }
                 }
@@ -805,7 +783,6 @@ private fun AidCaseCard(
             }
           }
         }
-      }
 
       // Footer Status & Admin Controls
       Row(
@@ -870,6 +847,7 @@ private fun AidCaseCard(
             }
           }
         }
+      }
       }
     }
   }
@@ -1066,7 +1044,8 @@ private fun AddAidCaseSheet(
       OutlinedTextField(
         value = beneficiaryName,
         onValueChange = { beneficiaryName = it },
-        label = { Text("উপকারভোগীর নাম *") },
+        label = { Text("সহায়তার নাম / উপকারভোগী *") },
+        placeholder = { Text("যেমন: মসজিদের এসির জন্য সহায়তা") },
         modifier = Modifier.fillMaxWidth().testTag("aid_beneficiary_input"),
         singleLine = true,
       )

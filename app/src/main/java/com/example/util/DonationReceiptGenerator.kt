@@ -262,9 +262,25 @@ object DonationReceiptGenerator {
     canvas.drawText(methodText, methodRect.centerX(), row4Top + 40f, mintTextPaint)
 
     canvas.drawText("বাবদ / Purpose :", 802f, row4Top + 42f, labelPaint)
-    drawFieldBox(1020f, row4Top, WIDTH - 44f, row4Top + 66f)
+    val purposeBoxLeft = 1020f
+    val purposeBoxRight = WIDTH - 44f
+    drawFieldBox(purposeBoxLeft, row4Top, purposeBoxRight, row4Top + 66f)
     val purposeText = FoundationLabels.donationCategoryLabel(donation.category)
-    canvas.drawText(purposeText, 1042f, row4Top + 43f, valueBoldPaint)
+    val maxPurposeWidth = (purposeBoxRight - purposeBoxLeft) - 40f
+    val purposePaint = TextPaint(valueBoldPaint)
+    while (purposePaint.textSize > 18f && purposePaint.measureText(purposeText) > maxPurposeWidth) {
+      purposePaint.textSize -= 1f
+    }
+    val fittedPurpose =
+      android.text.TextUtils.ellipsize(
+        purposeText,
+        purposePaint,
+        maxPurposeWidth,
+        android.text.TextUtils.TruncateAt.END,
+      ).toString()
+    val purposeBaselineY =
+      row4Top + 33f - (purposePaint.descent() + purposePaint.ascent()) / 2f
+    canvas.drawText(fittedPurpose, purposeBoxLeft + 20f, purposeBaselineY, purposePaint)
 
     // Row 5: In Words
     val row5Top = 704f
@@ -327,9 +343,11 @@ object DonationReceiptGenerator {
       }
       val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
+      val purposeLabel = FoundationLabels.donationCategoryLabel(donation.category)
       val shareCaption =
         "হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশন — অনুদান রসিদ\n" +
           "দাতা: ${donation.donorName}\n" +
+          "বাবদ: $purposeLabel\n" +
           "পরিমাণ: ${FoundationLabels.formatBdt(donation.amountBdt)}\n" +
           "রসিদ নং: ${donation.receiptNo} • তারিখ: ${donation.dateLabel}\n" +
           "আপনার মানবসেবামূলক অনুদানের জন্য আন্তরিক ধন্যবাদ।"
