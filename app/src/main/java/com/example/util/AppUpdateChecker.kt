@@ -31,43 +31,78 @@ data class FeedTarget(
 object AppUpdateChecker {
 
   private val githubRepoUrlRegex =
-    Regex("^https?://(?:www\\.)?github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\\.git)?(?:/.*)?$")
-  private val githubSlugRegex =
-    Regex("^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+    Regex("^(?:https?://)?(?:www\\.)?github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\\.git)?(?:/tree/([A-Za-z0-9_./-]+))?(?:/.*)?$")
+  private val githubBlobVersionRegex =
+    Regex("^(?:https?://)?(?:www\\.)?github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/blob/([A-Za-z0-9_.-]+)/(.+)$")
+  private val githubSlugWithTreeRegex =
+    Regex("^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\\.git)?(?:/tree/([A-Za-z0-9_./-]+))?/?$")
 
   fun normalizeFeedTargets(sourceInput: String): List<FeedTarget> {
-    val trimmed = sourceInput.trim()
+    val trimmed = sourceInput.trim().removeSuffix("/")
     if (trimmed.isEmpty()) return emptyList()
 
-    val urlMatch = githubRepoUrlRegex.matchEntire(trimmed)
-    val slugMatch = githubSlugRegex.matchEntire(trimmed)
-    val ownerRepo =
-      when {
-        urlMatch != null -> urlMatch.groupValues[1] to urlMatch.groupValues[2]
-        slugMatch != null -> slugMatch.groupValues[1] to slugMatch.groupValues[2]
-        else -> null
-      }
-
-    if (ownerRepo != null) {
-      val (owner, repo) = ownerRepo
+    githubBlobVersionRegex.matchEntire(trimmed)?.let { blob ->
+      val (owner, repo, branch, filePath) = blob.destructured
       val releasesPage = "https://github.com/$owner/$repo/releases/latest"
       return listOf(
+        FeedTarget(
+          url = "https://raw.githubusercontent.com/$owner/$repo/$branch/$filePath",
+          isGitHubApi = false,
+          fallbackPageUrl = releasesPage,
+        ),
         FeedTarget(
           url = "https://api.github.com/repos/$owner/$repo/releases/latest",
           isGitHubApi = true,
           fallbackPageUrl = releasesPage,
         ),
-        FeedTarget(
-          url = "https://raw.githubusercontent.com/$owner/$repo/main/version.json",
-          isGitHubApi = false,
-          fallbackPageUrl = releasesPage,
-        ),
-        FeedTarget(
-          url = "https://raw.githubusercontent.com/$owner/$repo/master/version.json",
-          isGitHubApi = false,
-          fallbackPageUrl = releasesPage,
-        ),
       )
+    }
+
+    val urlMatch = githubRepoUrlRegex.matchEntire(trimmed)
+    val slugMatch = githubSlugWithTreeRegex.matchEntire(trimmed)
+    val ownerRepoBranch: Triple<String, String, String?>? =
+      when {
+        urlMatch != null ->
+          Triple(
+            urlMatch.groupValues[1],
+            urlMatch.groupValues[2],
+            urlMatch.groupValues[3].takeIf { it.isNotBlank() },
+          )
+        slugMatch != null ->
+          Triple(
+            slugMatch.groupValues[1],
+            slugMatch.groupValues[2],
+            slugMatch.groupValues[3].takeIf { it.isNotBlank() },
+          )
+        else -> null
+      }
+
+    if (ownerRepoBranch != null) {
+      val (owner, repo, customBranch) = ownerRepoBranch
+      val releasesPage = "https://github.com/$owner/$repo/releases/latest"
+      val branches = buildList {
+        if (!customBranch.isNullOrBlank()) add(customBranch)
+        if ("main" !in this) add("main")
+        if ("master" !in this) add("master")
+      }
+      return buildList {
+        add(
+          FeedTarget(
+            url = "https://api.github.com/repos/$owner/$repo/releases/latest",
+            isGitHubApi = true,
+            fallbackPageUrl = releasesPage,
+          )
+        )
+        for (branch in branches) {
+          add(
+            FeedTarget(
+              url = "https://raw.githubusercontent.com/$owner/$repo/$branch/version.json",
+              isGitHubApi = false,
+              fallbackPageUrl = releasesPage,
+            )
+          )
+        }
+      }
     }
 
     if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {

@@ -390,6 +390,15 @@ class FoundationDatabaseTest {
     assertTrue(slugTargets.first().isGitHubApi)
     assertEquals("https://api.github.com/repos/karim/hirapara-app/releases/latest", slugTargets.first().url)
 
+    val treeTargets = AppUpdateChecker.normalizeFeedTargets("0602-beep/Hirapara-Foundation/tree/main")
+    assertEquals(3, treeTargets.size)
+    assertEquals("https://api.github.com/repos/0602-beep/Hirapara-Foundation/releases/latest", treeTargets[0].url)
+    assertEquals("https://raw.githubusercontent.com/0602-beep/Hirapara-Foundation/main/version.json", treeTargets[1].url)
+
+    val blobTargets =
+      AppUpdateChecker.normalizeFeedTargets("https://github.com/0602-beep/Hirapara-Foundation/blob/main/version.json")
+    assertEquals("https://raw.githubusercontent.com/0602-beep/Hirapara-Foundation/main/version.json", blobTargets.first().url)
+
     val ghJson =
       """
       {

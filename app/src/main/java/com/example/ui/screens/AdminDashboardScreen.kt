@@ -366,7 +366,7 @@ fun AdminDashboardScreen(
 
               Text(
                 text =
-                  "আপনার GitHub রিপো (যেমন: username/hirapara-app) বা version.json লিংক যুক্ত রাখুন। নতুন আপডেট Push বা Release করলেই ইনস্টল করা অ্যাপে ঢুকলে অটোমেটিক আপডেট পোপাপ দেখাবে।",
+                  "আপনার GitHub রিপো (শুধু username/repo, যেমন: 0602-beep/Hirapara-Foundation) অথবা version.json লিংক দিন। রিপো Public থাকতে হবে এবং তাতে version.json বা Release থাকতে হবে।",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
               )
@@ -375,7 +375,7 @@ fun AdminDashboardScreen(
                 value = updateSourceInput,
                 onValueChange = { updateSourceInput = it },
                 label = { Text("GitHub রিপো বা version.json লিংক") },
-                placeholder = { Text("username/repo অথবা https://.../version.json") },
+                placeholder = { Text("0602-beep/Hirapara-Foundation") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("admin_update_source_input"),
                 shape = RoundedCornerShape(12.dp),

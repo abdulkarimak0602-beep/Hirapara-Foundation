@@ -22,7 +22,7 @@ class AdminPreferences(private val dataStore: DataStore<Preferences>) {
 
   val isAdminMode: Flow<Boolean> = dataStore.data.map { it[KEY_IS_ADMIN] ?: false }
 
-  val updateSource: Flow<String> = dataStore.data.map { it[KEY_UPDATE_SOURCE].orEmpty() }
+  val updateSource: Flow<String> = dataStore.data.map { it[KEY_UPDATE_SOURCE] ?: DEFAULT_UPDATE_SOURCE }
 
   suspend fun getAdminPin(): String = dataStore.data.map { it[KEY_ADMIN_PIN] ?: DEFAULT_PIN }.first()
 
@@ -32,7 +32,7 @@ class AdminPreferences(private val dataStore: DataStore<Preferences>) {
     dataStore.edit { it[KEY_SEEDED_CSV] = seeded }
   }
 
-  suspend fun getUpdateSource(): String = dataStore.data.map { it[KEY_UPDATE_SOURCE].orEmpty() }.first()
+  suspend fun getUpdateSource(): String = dataStore.data.map { it[KEY_UPDATE_SOURCE] ?: DEFAULT_UPDATE_SOURCE }.first()
 
   suspend fun setUpdateSource(source: String) {
     dataStore.edit {
@@ -85,6 +85,7 @@ class AdminPreferences(private val dataStore: DataStore<Preferences>) {
 
   companion object {
     const val DEFAULT_PIN = "2026"
+    const val DEFAULT_UPDATE_SOURCE = "0602-beep/Hirapara-Foundation"
     private val KEY_IS_ADMIN = booleanPreferencesKey("is_admin_mode")
     private val KEY_ADMIN_PIN = stringPreferencesKey("admin_pin")
     private val KEY_SEEDED_CSV = booleanPreferencesKey("seeded_csv_v1")
