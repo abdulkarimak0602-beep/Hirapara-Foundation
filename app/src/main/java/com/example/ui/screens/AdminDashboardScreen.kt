@@ -29,12 +29,15 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -61,10 +64,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.model.AidCase
 import com.example.data.model.Donation
 import com.example.data.model.FoundationLabels
 import com.example.data.model.Member
+import com.example.util.MemberSearchHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +78,11 @@ fun AdminDashboardScreen(
   members: List<Member>,
   donations: List<Donation>,
   aidCases: List<AidCase>,
+  updateSource: String = "",
+  isCheckingUpdate: Boolean = false,
+  updateStatusMessage: String? = null,
+  onSaveUpdateSourceAndCheck: (String) -> Unit = {},
+  onCheckUpdateNow: () -> Unit = {},
   onNavigateBack: () -> Unit,
   onRequestUnlock: () -> Unit,
   onOpenSecuritySettings: () -> Unit,
@@ -86,20 +96,11 @@ fun AdminDashboardScreen(
 
   var searchQuery by remember { mutableStateOf("") }
   var pendingDelete by remember { mutableStateOf<Member?>(null) }
+  var updateSourceInput by remember(updateSource) { mutableStateOf(updateSource) }
 
   val filteredMembers =
     remember(members, searchQuery) {
-      val q = searchQuery.trim().lowercase()
-      if (q.isEmpty()) {
-        members
-      } else {
-        members.filter {
-          it.fullName.lowercase().contains(q) ||
-            it.memberCode.lowercase().contains(q) ||
-            it.country.lowercase().contains(q) ||
-            it.phone.lowercase().contains(q)
-        }
-      }
+      MemberSearchHelper.filterAndRankMembers(members, searchQuery)
     }
 
   Scaffold(
@@ -325,6 +326,106 @@ fun AdminDashboardScreen(
           }
         }
 
+        // Auto App Update Configuration Card
+        item {
+          Card(
+            modifier = Modifier.fillMaxWidth().testTag("admin_auto_update_card"),
+            shape = RoundedCornerShape(20.dp),
+            colors =
+              CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.SystemUpdate,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                  modifier = Modifier.size(26.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "অটো অ্যাপ আপডেট সিস্টেম",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                  )
+                  Text(
+                    text =
+                      "বর্তমান ভার্সন: v${BuildConfig.VERSION_NAME} (বিল্ড ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                  )
+                }
+              }
+
+              Text(
+                text =
+                  "আপনার GitHub রিপো (যেমন: username/hirapara-app) বা version.json লিংক যুক্ত রাখুন। নতুন আপডেট Push বা Release করলেই ইনস্টল করা অ্যাপে ঢুকলে অটোমেটিক আপডেট পোপাপ দেখাবে।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+              )
+
+              OutlinedTextField(
+                value = updateSourceInput,
+                onValueChange = { updateSourceInput = it },
+                label = { Text("GitHub রিপো বা version.json লিংক") },
+                placeholder = { Text("username/repo অথবা https://.../version.json") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_update_source_input"),
+                shape = RoundedCornerShape(12.dp),
+              )
+
+              if (!updateStatusMessage.isNullOrBlank()) {
+                Text(
+                  text = updateStatusMessage,
+                  style = MaterialTheme.typography.bodySmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Button(
+                  onClick = { onSaveUpdateSourceAndCheck(updateSourceInput) },
+                  enabled = !isCheckingUpdate,
+                  modifier =
+                    Modifier.weight(1f).height(46.dp).testTag("admin_save_update_source_btn"),
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  if (isCheckingUpdate) {
+                    CircularProgressIndicator(
+                      modifier = Modifier.size(16.dp),
+                      strokeWidth = 2.dp,
+                      color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                  } else {
+                    Text("সংরক্ষণ ও চেক", maxLines = 1)
+                  }
+                }
+                OutlinedButton(
+                  onClick = onCheckUpdateNow,
+                  enabled = !isCheckingUpdate && updateSource.isNotBlank(),
+                  modifier = Modifier.height(46.dp).testTag("admin_check_update_btn"),
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("চেক")
+                }
+              }
+            }
+          }
+        }
+
         // Member Management Header (Add / Update / Delete)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -359,7 +460,7 @@ fun AdminDashboardScreen(
             OutlinedTextField(
               value = searchQuery,
               onValueChange = { searchQuery = it },
-              placeholder = { Text("নাম বা আইডি দিয়ে সদস্য খুঁজুন...") },
+              placeholder = { Text("নাম, আইডি (যেমন 12), পিতা বা ইংরেজিতে খুঁজুন...") },
               leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
               trailingIcon = {
                 if (searchQuery.isNotEmpty()) {

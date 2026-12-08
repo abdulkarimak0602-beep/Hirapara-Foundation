@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -39,3 +42,21 @@ jobs:
         with:
           name: Hirapara-Foundation-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_NAME=$(python3 -c "import json; d=json.load(open('version.json')); print(d.get('versionName','1.1'))" 2>/dev/null || echo "1.1")
+          VERSION_CODE=$(python3 -c "import json; d=json.load(open('version.json')); print(d.get('versionCode','2'))" 2>/dev/null || echo "2")
+          NOTES=$(python3 -c "import json; d=json.load(open('version.json')); print(d.get('releaseNotes','নতুন আপডেট'))" 2>/dev/null || echo "নতুন আপডেট")
+          TAG="v${VERSION_NAME}"
+          APK_FILE="Hirapara-Foundation-${TAG}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_FILE" --clobber
+          else
+            gh release create "$TAG" "$APK_FILE" \
+              --title "হীরাপাড়া ${TAG} (Build ${VERSION_CODE})" \
+              --notes "${NOTES} (versionCode: ${VERSION_CODE})"
+          fi

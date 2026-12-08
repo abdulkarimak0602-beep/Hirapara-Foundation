@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.Dashboard
@@ -78,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.AdminPreferences
 import com.example.data.model.Member
@@ -88,7 +90,9 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.MeetingsScreen
 import com.example.ui.screens.MemberRegistrationScreen
 import com.example.ui.screens.MembersScreen
+import com.example.util.AppUpdateChecker
 import com.example.util.FoundationPdfGenerator
+import com.example.util.RemoteAppVersion
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -151,6 +155,10 @@ fun MainFoundationScreen() {
   val activeRoomMinutesState by viewModel.activeRoomMinutesState.collectAsStateWithLifecycle()
   val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
   val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+  val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+  val updateSource by viewModel.updateSource.collectAsStateWithLifecycle()
+  val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+  val updateStatusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
 
   var selectedTab by rememberSaveable { mutableIntStateOf(0) }
   var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
@@ -224,6 +232,25 @@ fun MainFoundationScreen() {
       !showMemberRegistration && !showAdminDashboard && activeRoomMeeting == null && selectedTab != 0
   ) {
     selectedTab = 0
+  }
+
+  availableUpdate?.let { remote ->
+    AppUpdateDialog(
+      remote = remote,
+      onUpdateNow = {
+        val opened = AppUpdateChecker.openUpdateUrl(context, remote.downloadUrl)
+        if (!opened) {
+          coroutineScope.launch {
+            snackbarHostState.showSnackbar("আপডেট লিংক খোলা যায়নি।")
+          }
+        }
+      },
+      onDismiss = {
+        if (!remote.forceUpdate) {
+          viewModel.dismissUpdatePopup(remote)
+        }
+      },
+    )
   }
 
   if (activeRoomMeeting != null) {
@@ -304,6 +331,11 @@ fun MainFoundationScreen() {
       members = (membersState as? UiState.Success)?.data.orEmpty(),
       donations = (donationsState as? UiState.Success)?.data.orEmpty(),
       aidCases = (aidCasesState as? UiState.Success)?.data.orEmpty(),
+      updateSource = updateSource,
+      isCheckingUpdate = isCheckingUpdate,
+      updateStatusMessage = updateStatusMessage,
+      onSaveUpdateSourceAndCheck = viewModel::saveUpdateSourceAndCheck,
+      onCheckUpdateNow = { viewModel.checkForAppUpdate(manual = true) },
       onNavigateBack = { showAdminDashboard = false },
       onRequestUnlock = { showModeDialog = true },
       onOpenSecuritySettings = { showModeDialog = true },
@@ -734,6 +766,94 @@ private fun AdminControlDialog(
     },
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("বন্ধ করুন") }
+    },
+  )
+}
+
+@Composable
+private fun AppUpdateDialog(
+  remote: RemoteAppVersion,
+  onUpdateNow: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    modifier = Modifier.testTag("app_update_popup_dialog"),
+    onDismissRequest = onDismiss,
+    icon = {
+      Icon(
+        imageVector = Icons.Filled.SystemUpdate,
+        contentDescription = "অ্যাপ আপডেট",
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(32.dp),
+      )
+    },
+    title = {
+      Text(
+        text = "নতুন আপডেট পাওয়া গেছে!",
+        fontWeight = FontWeight.Bold,
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "বর্তমান: v${BuildConfig.VERSION_NAME}",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+              text =
+                if (remote.versionCode > 0) "নতুন: v${remote.versionName} (Build ${remote.versionCode})"
+                else "নতুন: v${remote.versionName}",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+        if (remote.releaseNotes.isNotBlank()) {
+          Text(
+            text = remote.releaseNotes,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          Text(
+            text = "অ্যাপটির নতুন ও উন্নত সংস্করণ প্রকাশিত হয়েছে। নতুন ফিচারগুলো পেতে আপডেট করুন।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onUpdateNow,
+        modifier = Modifier.testTag("app_update_now_button"),
+      ) {
+        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("এখনই আপডেট করুন")
+      }
+    },
+    dismissButton = {
+      if (!remote.forceUpdate) {
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.testTag("app_update_later_button"),
+        ) {
+          Text("পরে দেখবো")
+        }
+      }
     },
   )
 }

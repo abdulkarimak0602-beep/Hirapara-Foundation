@@ -9,9 +9,14 @@ import com.example.data.model.Donation
 import com.example.data.model.Meeting
 import com.example.data.model.MeetingMinute
 import com.example.data.model.MeetingParticipant
+import com.example.BuildConfig
 import com.example.data.model.Member
 import com.example.data.repository.FoundationRepository
+import com.example.util.AppUpdateChecker
+import com.example.util.RemoteAppVersion
+import com.example.util.UpdateCheckResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +29,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface UiState<out T> {
   data object Loading : UiState<Nothing>
@@ -48,11 +54,27 @@ class FoundationViewModel(
   private val _activeRoomMeetingId = MutableStateFlow<Long?>(null)
   val activeRoomMeetingId: StateFlow<Long?> = _activeRoomMeetingId.asStateFlow()
 
+  private val _availableUpdate = MutableStateFlow<RemoteAppVersion?>(null)
+  val availableUpdate: StateFlow<RemoteAppVersion?> = _availableUpdate.asStateFlow()
+
+  private val _isCheckingUpdate = MutableStateFlow(false)
+  val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+  private val _updateStatusMessage = MutableStateFlow<String?>(null)
+  val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
+
   val isAdminMode: StateFlow<Boolean> =
     repository.isAdminMode.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
       initialValue = false,
+    )
+
+  val updateSource: StateFlow<String> =
+    repository.updateSource.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+      initialValue = "",
     )
 
   init {
@@ -63,6 +85,7 @@ class FoundationViewModel(
           Log.w(TAG, "Failed to seed initial CSV directory", error)
           _statusMessage.value = "সদস্য তালিকা লোড করতে সমস্যা হয়েছে।"
         }
+      runCatching { checkForAppUpdate(manual = false) }
     }
   }
 
@@ -162,6 +185,86 @@ class FoundationViewModel(
 
   fun clearStatusMessage() {
     _statusMessage.value = null
+  }
+
+  fun saveUpdateSourceAndCheck(source: String) {
+    viewModelScope.launch {
+      repository.setUpdateSource(source)
+        .onSuccess {
+          if (source.isBlank()) {
+            _availableUpdate.value = null
+            _updateStatusMessage.value = "অটো আপডেট সোর্স মুছে ফেলা হয়েছে।"
+          } else {
+            checkForAppUpdate(manual = true)
+          }
+        }
+        .onFailure {
+          _updateStatusMessage.value = it.localizedMessage ?: "আপডেট সোর্স সংরক্ষণ করা যায়নি।"
+        }
+    }
+  }
+
+  fun checkForAppUpdate(manual: Boolean = true) {
+    viewModelScope.launch {
+      val source = repository.getUpdateSource().trim()
+      if (source.isEmpty()) {
+        if (manual) {
+          _updateStatusMessage.value =
+            "প্রথমে GitHub রিপো (যেমন: username/repo) অথবা version.json লিংক যুক্ত করুন।"
+        }
+        return@launch
+      }
+      _isCheckingUpdate.value = true
+      val result =
+        withContext(Dispatchers.IO) {
+          AppUpdateChecker.checkForUpdate(
+            sourceInput = source,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            currentVersionName = BuildConfig.VERSION_NAME,
+          )
+        }
+      _isCheckingUpdate.value = false
+      when (result) {
+        is UpdateCheckResult.UpdateAvailable -> {
+          val remote = result.remote
+          val (dismissedCode, dismissedName) = repository.getDismissedUpdateVersion()
+          val shouldPrompt =
+            manual ||
+              remote.forceUpdate ||
+              (remote.versionCode > 0 && remote.versionCode != dismissedCode) ||
+              (remote.versionCode <= 0 && remote.versionName != dismissedName)
+          if (shouldPrompt) {
+            _availableUpdate.value = remote
+          }
+          _updateStatusMessage.value = "নতুন আপডেট পাওয়া গেছে: ভার্সন ${remote.versionName}"
+        }
+        is UpdateCheckResult.UpToDate -> {
+          _availableUpdate.value = null
+          if (manual) {
+            _updateStatusMessage.value =
+              "আপনার অ্যাপটি সর্বশেষ ভার্সনে আছে (v${result.currentVersionName})।"
+          }
+        }
+        UpdateCheckResult.NotConfigured -> {
+          if (manual) {
+            _updateStatusMessage.value =
+              "সঠিক GitHub রিপো (username/repo) অথবা https://...version.json লিংক দিন।"
+          }
+        }
+        is UpdateCheckResult.Error -> {
+          if (manual) {
+            _updateStatusMessage.value = "আপডেট চেক করা যায়নি: ${result.message}"
+          }
+        }
+      }
+    }
+  }
+
+  fun dismissUpdatePopup(remote: RemoteAppVersion) {
+    _availableUpdate.value = null
+    viewModelScope.launch {
+      repository.dismissUpdateVersion(remote.versionCode, remote.versionName)
+    }
   }
 
   fun selectMeeting(meetingId: Long?) {

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FrontHand
@@ -1643,17 +1644,7 @@ private fun AddMembersToMeetingSheet(
 
   val filteredMembers =
     remember(allMembers, searchQuery) {
-      val q = searchQuery.trim().lowercase()
-      if (q.isEmpty()) {
-        allMembers
-      } else {
-        allMembers.filter {
-          it.fullName.lowercase().contains(q) ||
-            it.memberCode.lowercase().contains(q) ||
-            it.country.lowercase().contains(q) ||
-            it.role.lowercase().contains(q)
-        }
-      }
+      com.example.util.MemberSearchHelper.filterAndRankMembers(allMembers, searchQuery)
     }
 
   ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -1675,8 +1666,15 @@ private fun AddMembersToMeetingSheet(
       OutlinedTextField(
         value = searchQuery,
         onValueChange = { searchQuery = it },
-        placeholder = { Text("নাম, কোড বা দেশ দিয়ে খুঁজুন") },
+        placeholder = { Text("নাম, আইডি (যেমন 12), পিতা বা ইংরেজিতে খুঁজুন") },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+          if (searchQuery.isNotEmpty()) {
+            IconButton(onClick = { searchQuery = "" }) {
+              Icon(Icons.Filled.Close, contentDescription = "সার্চ মুছুন")
+            }
+          }
+        },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("room_member_search_input"),
         shape = RoundedCornerShape(12.dp),

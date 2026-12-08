@@ -13,7 +13,10 @@ import com.example.data.model.Member
 import com.example.ui.components.aggregateAidContributions
 import com.example.ui.components.countryFlagEmoji
 import com.example.util.AidCaseImageExporter
+import com.example.util.AppUpdateChecker
+import com.example.util.MemberSearchHelper
 import com.example.util.MembersImageExporter
+import com.example.util.RemoteAppVersion
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -347,5 +350,81 @@ class FoundationDatabaseTest {
     val aidBitmap = AidCaseImageExporter.createAidCaseBitmap(context, targetAid, targetContributions)
     assertEquals(AidCaseImageExporter.IMAGE_WIDTH, aidBitmap.width)
     assertTrue(aidBitmap.height >= 680)
+  }
+
+  @Test
+  fun `member search handles Bengali Unicode normalization digits Banglish and multi-token queries`() =
+    runTest {
+      repository.ensureSeeded()
+      val members = repository.observeMembers().first()
+
+      // Decomposed Bengali "রিয়াদ" matches precomposed "মোঃ রিয়াদ" (MEM-012)
+      val riyadBn = MemberSearchHelper.filterAndRankMembers(members, "রিয়াদ")
+      assertTrue(riyadBn.any { it.memberCode == "MEM-012" })
+
+      // Bengali and ASCII numbers match MEM-012 first
+      assertEquals("MEM-012", MemberSearchHelper.filterAndRankMembers(members, "১২").first().memberCode)
+      assertEquals("MEM-012", MemberSearchHelper.filterAndRankMembers(members, "12").first().memberCode)
+
+      // Banglish queries work naturally
+      assertEquals("MEM-001", MemberSearchHelper.filterAndRankMembers(members, "ibrahim").first().memberCode)
+      assertEquals("MEM-012", MemberSearchHelper.filterAndRankMembers(members, "riyad").first().memberCode)
+      assertTrue(MemberSearchHelper.filterAndRankMembers(members, "karim").any { it.memberCode == "MEM-006" })
+      assertTrue(MemberSearchHelper.filterAndRankMembers(members, "mahfuz").any { it.memberCode == "MEM-002" })
+
+      // Multi-token search across name + father/house
+      val multi = MemberSearchHelper.filterAndRankMembers(members, "রহিম ইব্রাহিম")
+      assertEquals(1, multi.size)
+      assertEquals("MEM-001", multi.first().memberCode)
+    }
+
+  @Test
+  fun `app update checker parses GitHub releases and version json and compares versions`() = runTest {
+    val slugTargets = AppUpdateChecker.normalizeFeedTargets("https://github.com/karim/hirapara-app.git")
+    assertEquals(3, slugTargets.size)
+    assertTrue(slugTargets.first().isGitHubApi)
+    assertEquals("https://api.github.com/repos/karim/hirapara-app/releases/latest", slugTargets.first().url)
+
+    val ghJson =
+      """
+      {
+        "tag_name": "v1.3",
+        "body": "নতুন সার্চ ও আপডেট ফিচার (versionCode: 4)",
+        "html_url": "https://github.com/karim/hirapara-app/releases/tag/v1.3",
+        "assets": [
+          { "browser_download_url": "https://github.com/karim/hirapara-app/releases/download/v1.3/app.apk" }
+        ]
+      }
+      """.trimIndent()
+    val parsedGh = AppUpdateChecker.parseGitHubReleaseJson(ghJson)!!
+    assertEquals("1.3", parsedGh.versionName)
+    assertEquals(4, parsedGh.versionCode)
+    assertTrue(parsedGh.downloadUrl.endsWith(".apk"))
+    assertTrue(AppUpdateChecker.isUpdateAvailable(2, "1.1", parsedGh))
+    assertFalse(AppUpdateChecker.isUpdateAvailable(4, "1.3", parsedGh))
+
+    val versionJson =
+      """
+      {
+        "versionCode": 3,
+        "versionName": "1.2",
+        "downloadUrl": "https://example.com/hirapara.apk",
+        "releaseNotes": "বাগ ফিক্স",
+        "forceUpdate": true
+      }
+      """.trimIndent()
+    val parsedJson = AppUpdateChecker.parseVersionJson(versionJson)!!
+    assertTrue(AppUpdateChecker.isUpdateAvailable(2, "1.1", parsedJson))
+    assertFalse(AppUpdateChecker.isUpdateAvailable(3, "1.2", parsedJson))
+    assertTrue(parsedJson.forceUpdate)
+
+    // Snooze & update source persistence in repository
+    assertTrue(repository.unlockAdmin("2026"))
+    repository.setUpdateSource("karim/hirapara-app").getOrThrow()
+    assertEquals("karim/hirapara-app", repository.getUpdateSource())
+    repository.dismissUpdateVersion(3, "1.2")
+    assertEquals(3 to "1.2", repository.getDismissedUpdateVersion())
+    repository.setUpdateSource("karim/hirapara-app-v2").getOrThrow()
+    assertEquals(0 to "", repository.getDismissedUpdateVersion())
   }
 }

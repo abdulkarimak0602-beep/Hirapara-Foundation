@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +82,7 @@ import com.example.ui.UiState
 import com.example.ui.components.ChartJewelPalette
 import com.example.ui.components.DonationReceiptPreviewDialog
 import com.example.util.AidCaseImageExportDialog
+import com.example.util.MemberSearchHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -894,27 +898,25 @@ private fun AddAidContributionSheet(
   onSubmit: (AidContribution) -> Unit,
 ) {
   var searchQuery by remember { mutableStateOf("") }
+  var showSuggestionsPopup by remember { mutableStateOf(false) }
   var selectedMember by remember { mutableStateOf<Member?>(members.firstOrNull()) }
   var amountText by remember { mutableStateOf("") }
   var notes by remember { mutableStateOf("") }
   var errorMsg by remember { mutableStateOf<String?>(null) }
 
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val filteredMembers =
     remember(members, searchQuery) {
-      val q = searchQuery.trim().lowercase()
-      if (q.isEmpty()) members
-      else members.filter {
-        it.fullName.lowercase().contains(q) || it.memberCode.lowercase().contains(q)
-      }
+      MemberSearchHelper.filterAndRankMembers(members, searchQuery)
     }
 
-  ModalBottomSheet(onDismissRequest = onDismiss) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Text(
         text = "সদস্যের সহায়তা যুক্ত করুন",
@@ -929,51 +931,279 @@ private fun AddAidContributionSheet(
 
       OutlinedTextField(
         value = searchQuery,
-        onValueChange = { searchQuery = it },
-        label = { Text("সদস্য খুঁজুন (নাম বা আইডি)") },
+        onValueChange = {
+          searchQuery = it
+          showSuggestionsPopup = it.isNotBlank()
+        },
+        label = { Text("সদস্য খুঁজুন (নাম, আইডি, পিতা বা ইংরেজি)") },
+        placeholder = { Text("যেমন: 12, রিয়াদ, riyad, ইব্রাহিম...") },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+          if (searchQuery.isNotEmpty()) {
+            IconButton(
+              onClick = {
+                searchQuery = ""
+                showSuggestionsPopup = false
+              },
+              modifier = Modifier.testTag("aid_clear_member_search_btn"),
+            ) {
+              Icon(Icons.Filled.Close, contentDescription = "সার্চ মুছুন")
+            }
+          }
+        },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("aid_member_search_input"),
         shape = RoundedCornerShape(12.dp),
       )
 
-      // Member Picker List
+      // Elevated Suggestion Popup while typing
+      AnimatedVisibility(visible = showSuggestionsPopup && searchQuery.isNotBlank()) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          tonalElevation = 6.dp,
+          shadowElevation = 8.dp,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth().testTag("aid_member_suggestion_popup"),
+        ) {
+          Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "সাজেশন (${filteredMembers.size} জন)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              TextButton(
+                onClick = { showSuggestionsPopup = false },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+              ) {
+                Text("বন্ধ", style = MaterialTheme.typography.labelSmall)
+              }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            if (filteredMembers.isEmpty()) {
+              Text(
+                text = "মিলে যাওয়া কোনো সদস্য পাওয়া যায়নি। আইডি সংখ্যা (যেমন 12) বা পিতার নাম দিয়ে চেষ্টা করুন।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp),
+              )
+            } else {
+              LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                items(filteredMembers, key = { "suggest_${it.id}" }) { member ->
+                  val isSelected = selectedMember?.id == member.id
+                  Surface(
+                    onClick = {
+                      selectedMember = member
+                      showSuggestionsPopup = false
+                      errorMsg = null
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color =
+                      if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                      else MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().testTag("aid_suggest_${member.memberCode}"),
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                      Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                          Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                          ) {
+                            Text(
+                              text = member.memberCode,
+                              style = MaterialTheme.typography.labelSmall,
+                              fontWeight = FontWeight.Bold,
+                              color = MaterialTheme.colorScheme.primary,
+                              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                          }
+                          Text(
+                            text = member.fullName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                        val subInfo =
+                          listOfNotNull(
+                            member.fatherName.takeIf { it.isNotBlank() }?.let { "পিতা: $it" },
+                            member.houseName.takeIf { it.isNotBlank() },
+                          ).joinToString(" • ")
+                        if (subInfo.isNotBlank()) {
+                          Text(
+                            text = subInfo,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                      if (isSelected) {
+                        Icon(
+                          Icons.Filled.CheckCircle,
+                          contentDescription = null,
+                          tint = MaterialTheme.colorScheme.primary,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Currently Selected Member Highlight Strip
+      selectedMember?.let { current ->
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth().testTag("aid_selected_member_banner"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "নির্বাচিত: ${current.memberCode} • ${current.fullName}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              val details =
+                listOfNotNull(
+                  current.fatherName.takeIf { it.isNotBlank() }?.let { "পিতা: $it" },
+                  current.houseName.takeIf { it.isNotBlank() },
+                ).joinToString(" • ")
+              if (details.isNotBlank()) {
+                Text(
+                  text = details,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Icon(
+              Icons.Filled.CheckCircle,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+      }
+
+      // Scrollable Full Member Picker List (all filtered members, no 6-item cap)
       Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          filteredMembers.take(6).forEach { member ->
-            val isSelected = selectedMember?.id == member.id
-            Surface(
-              onClick = { selectedMember = member },
-              shape = RoundedCornerShape(10.dp),
-              color =
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else Color.Transparent,
-              modifier = Modifier.fillMaxWidth(),
+        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "সদস্য তালিকা (${filteredMembers.size} জন) — স্ক্রল করে বেছে নিন",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
+          if (filteredMembers.isEmpty()) {
+            Text(
+              text = "কোনো সদস্য পাওয়া যায়নি।",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            )
+          } else {
+            LazyColumn(
+              modifier = Modifier.fillMaxWidth().height(230.dp).testTag("aid_member_picker_list"),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = "${member.memberCode} • ${member.fullName}",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+              items(filteredMembers, key = { "picker_${it.id}" }) { member ->
+                val isSelected = selectedMember?.id == member.id
+                Surface(
+                  onClick = {
+                    selectedMember = member
+                    showSuggestionsPopup = false
+                    errorMsg = null
+                  },
+                  shape = RoundedCornerShape(10.dp),
                   color =
-                    if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-                if (isSelected) {
-                  Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                  )
+                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                    else Color.Transparent,
+                  modifier = Modifier.fillMaxWidth().testTag("aid_pick_${member.memberCode}"),
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = "${member.memberCode} • ${member.fullName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color =
+                          if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                          else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      val meta =
+                        listOfNotNull(
+                          member.fatherName.takeIf { it.isNotBlank() }?.let { "পিতা: $it" },
+                          member.houseName.takeIf { it.isNotBlank() },
+                        ).joinToString(" • ")
+                      if (meta.isNotBlank()) {
+                        Text(
+                          text = meta,
+                          style = MaterialTheme.typography.labelSmall,
+                          color =
+                            if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                    }
+                    if (isSelected) {
+                      Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
                 }
               }
             }

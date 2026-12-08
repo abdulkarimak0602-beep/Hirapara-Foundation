@@ -33,6 +33,8 @@ class FoundationRepository(
 
   val isAdminMode: Flow<Boolean> = adminPreferences.isAdminMode
 
+  val updateSource: Flow<String> = adminPreferences.updateSource
+
   suspend fun ensureSeeded() {
     seedMutex.withLock {
       val alreadySeeded = adminPreferences.hasSeededCsv()
@@ -74,6 +76,19 @@ class FoundationRepository(
 
   suspend fun changeAdminPin(currentPin: String, newPin: String): Result<Unit> {
     return runCatchingAdmin { adminPreferences.changeAdminPin(currentPin, newPin).getOrThrow() }
+  }
+
+  suspend fun getUpdateSource(): String = adminPreferences.getUpdateSource()
+
+  suspend fun setUpdateSource(source: String): Result<Unit> = runCatchingAdmin {
+    adminPreferences.setUpdateSource(source)
+  }
+
+  suspend fun getDismissedUpdateVersion(): Pair<Int, String> =
+    adminPreferences.getDismissedUpdateVersion()
+
+  suspend fun dismissUpdateVersion(versionCode: Int, versionName: String) {
+    adminPreferences.dismissUpdateVersion(versionCode, versionName)
   }
 
   private suspend fun requireAdmin() {

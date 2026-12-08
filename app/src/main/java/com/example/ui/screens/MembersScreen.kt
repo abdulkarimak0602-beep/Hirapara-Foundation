@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +67,7 @@ import com.example.data.model.Member
 import com.example.ui.UiState
 import com.example.ui.components.ChartJewelPalette
 import com.example.ui.components.MemberProfileDialog
+import com.example.util.MemberSearchHelper
 import com.example.util.MembersImageExportDialog
 
 @Composable
@@ -75,6 +80,7 @@ fun MembersScreen(
   onRequestAdminUnlock: () -> Unit = {},
 ) {
   var searchQuery by remember { mutableStateOf("") }
+  var showSuggestionsPopup by remember { mutableStateOf(false) }
   var selectedMemberId by remember { mutableStateOf<Long?>(null) }
   var pendingDelete by remember { mutableStateOf<Member?>(null) }
   var showImageExportDialog by remember { mutableStateOf(false) }
@@ -85,19 +91,7 @@ fun MembersScreen(
 
   val filtered =
     remember(members, searchQuery) {
-      val q = searchQuery.trim().lowercase()
-      if (q.isEmpty()) {
-        members
-      } else {
-        members.filter { m ->
-          m.fullName.lowercase().contains(q) ||
-            m.role.lowercase().contains(q) ||
-            FoundationLabels.compactRoleLabel(m.role).lowercase().contains(q) ||
-            m.fatherName.lowercase().contains(q) ||
-            m.houseName.lowercase().contains(q) ||
-            m.memberCode.lowercase().contains(q)
-        }
-      }
+      MemberSearchHelper.filterAndRankMembers(members, searchQuery)
     }
 
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -109,14 +103,20 @@ fun MembersScreen(
       ) {
         OutlinedTextField(
           value = searchQuery,
-          onValueChange = { searchQuery = it },
+          onValueChange = {
+            searchQuery = it
+            showSuggestionsPopup = it.isNotBlank()
+          },
           modifier = Modifier.fillMaxWidth().testTag("member_search_input"),
-          placeholder = { Text("নাম, পদবি, পিতা বা বাড়ির নাম দিয়ে খুঁজুন") },
+          placeholder = { Text("নাম, আইডি (যেমন 12), পিতা বা ইংরেজিতে খুঁজুন") },
           leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
           trailingIcon = {
             if (searchQuery.isNotEmpty()) {
               IconButton(
-                onClick = { searchQuery = "" },
+                onClick = {
+                  searchQuery = ""
+                  showSuggestionsPopup = false
+                },
                 modifier = Modifier.testTag("clear_member_search_btn"),
               ) {
                 Icon(Icons.Filled.Close, contentDescription = "সার্চ মুছুন")
@@ -126,6 +126,110 @@ fun MembersScreen(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
         )
+
+        AnimatedVisibility(visible = showSuggestionsPopup && searchQuery.isNotBlank()) {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("member_suggestion_popup"),
+          ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "সাজেশন (${filtered.size} জন)",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                TextButton(
+                  onClick = { showSuggestionsPopup = false },
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                  Text("বন্ধ", style = MaterialTheme.typography.labelSmall)
+                }
+              }
+              HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+              if (filtered.isEmpty()) {
+                Text(
+                  text = "কোনো সদস্য মেলেনি। নাম, পিতা বা ইংরেজিতে লিখে চেষ্টা করুন।",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(8.dp),
+                )
+              } else {
+                LazyColumn(
+                  modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  items(filtered, key = { "member_suggest_${it.id}" }) { member ->
+                    Surface(
+                      onClick = {
+                        selectedMemberId = member.id
+                        showSuggestionsPopup = false
+                      },
+                      shape = RoundedCornerShape(10.dp),
+                      color = MaterialTheme.colorScheme.surface,
+                      modifier = Modifier.fillMaxWidth().testTag("member_suggest_${member.memberCode}"),
+                    ) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                          Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                          ) {
+                            Surface(
+                              shape = RoundedCornerShape(6.dp),
+                              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            ) {
+                              Text(
+                                text = member.memberCode,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                              )
+                            }
+                            Text(
+                              text = member.fullName,
+                              style = MaterialTheme.typography.bodyMedium,
+                              fontWeight = FontWeight.SemiBold,
+                              maxLines = 1,
+                              overflow = TextOverflow.Ellipsis,
+                            )
+                          }
+                          val sub =
+                            listOfNotNull(
+                              FoundationLabels.compactRoleLabel(member.role),
+                              member.fatherName.takeIf { it.isNotBlank() }?.let { "পিতা: $it" },
+                              member.houseName.takeIf { it.isNotBlank() },
+                            ).joinToString(" • ")
+                          Text(
+                            text = sub,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
 
         Row(
           modifier = Modifier.fillMaxWidth(),
