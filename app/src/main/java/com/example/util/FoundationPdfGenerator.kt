@@ -914,20 +914,12 @@ object FoundationPdfGenerator {
           m.houseName.takeIf { it.isNotBlank() }?.let { "বাড়ি: $it" },
         ).joinToString("  |  ")
 
-      val line1 = buildString {
-        append("পদবি: ${FoundationLabels.memberRoleLabel(m.role)}   •   দেশ: $countryDisplay")
-        if (m.bloodGroup.isNotBlank()) append("   •   রক্তের গ্রুপ: ${m.bloodGroup}")
-      }
+      val line1 = "পদবি: ${FoundationLabels.memberRoleLabel(m.role)}   •   দেশ: $countryDisplay"
       val line2 = buildString {
         append("গ্রাম / ঠিকানা: ${m.villageArea.ifBlank { "উল্লেখ নেই" }}")
         if (lineage.isNotBlank()) append("\n$lineage")
       }
-      val line3 = buildString {
-        append("ফোন / হোয়াটসঅ্যাপ: ${m.phone.ifBlank { "উল্লেখ নেই" }}")
-        if (m.email.isNotBlank()) append("   •   ইমেইল: ${m.email}")
-        if (m.emergencyContact.isNotBlank()) append("   •   জরুরি: ${m.emergencyContact}")
-        if (m.joinDate.isNotBlank()) append("   •   যোগদান: ${m.joinDate}")
-      }
+      val line3 = "ফোন / হোয়াটসঅ্যাপ: ${m.phone.ifBlank { "উল্লেখ নেই" }}"
 
       val avatarSpace = 48f
       val textWidth = (CONTENT_WIDTH - 24f - avatarSpace).toInt()

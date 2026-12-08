@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -47,22 +48,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContactPhone
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PersonPinCircle
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,11 +106,9 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.model.FoundationLabels
 import com.example.data.model.Member
+import com.example.util.MembersImageExporter
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,6 +126,7 @@ fun MemberProfileDialog(
   val scope = rememberCoroutineScope()
   var showPhotoSourceDialog by remember { mutableStateOf(false) }
   var showIdCardDialog by remember { mutableStateOf(false) }
+  var isSharingIdCard by remember { mutableStateOf(false) }
   var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
   val galleryPickerLauncher =
@@ -188,13 +184,6 @@ fun MemberProfileDialog(
       onRequestAdminUnlock()
     }
   }
-
-  val joinDateText =
-    remember(member.joinDate, member.createdAt) {
-      member.joinDate.ifBlank {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(member.createdAt))
-      }
-    }
 
   val countryDisplay =
     remember(member.country, member.city) {
@@ -509,145 +498,106 @@ fun MemberProfileDialog(
             }
             ProfileTableDivider()
 
-            // Blood Group with Rose Pill Badge
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(0.55f),
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.WaterDrop,
-                  contentDescription = null,
-                  tint = Color(0xFFE11D48),
-                  modifier = Modifier.size(18.dp),
-                )
-                Text(
-                  text = "রক্তের গ্রুপ (Blood Group):",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF475569),
-                )
-              }
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (member.bloodGroup.isNotBlank()) Color(0xFFFFE4E6) else Color(0xFFF1F5F9),
-                border =
-                  BorderStroke(
-                    1.dp,
-                    if (member.bloodGroup.isNotBlank()) Color(0xFFFDA4AF) else Color(0xFFE2E8F0),
-                  ),
-              ) {
-                Text(
-                  text = member.bloodGroup.ifBlank { "উল্লেখ নেই" },
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = if (member.bloodGroup.isNotBlank()) Color(0xFFBE123C) else Color(0xFF64748B),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                )
-              }
-            }
-            ProfileTableDivider()
-
             ProfileTableRow(
               icon = Icons.Filled.Phone,
               iconTint = Color(0xFF2563EB),
               label = "হোয়াটসঅ্যাপ / ফোন নম্বর:",
               value = member.phone.ifBlank { "উল্লেখ নেই" },
             )
-            ProfileTableDivider()
-
-            ProfileTableRow(
-              icon = Icons.Filled.Email,
-              iconTint = Color(0xFFD97706),
-              label = "ইমেইল এড্রেস:",
-              value = member.email.ifBlank { "প্রযোজ্য নয়" },
-            )
-            ProfileTableDivider()
-
-            ProfileTableRow(
-              icon = Icons.Filled.ContactPhone,
-              iconTint = Color(0xFFDC2626),
-              label = "দেশে জরুরি যোগাযোগ:",
-              value = member.emergencyContact.ifBlank { "প্রযোজ্য নয়" },
-            )
-            ProfileTableDivider()
-
-            ProfileTableRow(
-              icon = Icons.Filled.VolunteerActivism,
-              iconTint = Color(0xFF059669),
-              label = "মাসিক অনুদান প্রতিশ্রুতি:",
-              value =
-                if (member.monthlyFeeBdt > 0L) FoundationLabels.formatBdt(member.monthlyFeeBdt)
-                else "প্রযোজ্য নয়",
-              valueColor = if (member.monthlyFeeBdt > 0L) Color(0xFF059669) else Color(0xFF64748B),
-              valueBold = member.monthlyFeeBdt > 0L,
-            )
-            ProfileTableDivider()
-
-            ProfileTableRow(
-              icon = Icons.Filled.CalendarToday,
-              iconTint = Color(0xFF64748B),
-              label = "যোগদানের তারিখ:",
-              value = joinDateText,
-            )
           }
         }
 
-        // Bottom Dual Action Buttons (WhatsApp Chat & Direct Call)
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom Action Buttons (WhatsApp Chat, Direct Call, & Share ID Card Picture)
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Button(
-            onClick = { openWhatsAppChat(context, member.phone) },
-            enabled = member.phone.isNotBlank(),
-            modifier = Modifier.weight(1f).height(50.dp).testTag("profile_whatsapp_btn"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A86B)),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.Chat,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-              text = "হোয়াটসঅ্যাপ চ্যাট",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Button(
+              onClick = { openWhatsAppChat(context, member.phone) },
+              enabled = member.phone.isNotBlank(),
+              modifier = Modifier.weight(1f).height(50.dp).testTag("profile_whatsapp_btn"),
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A86B)),
+              contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.Chat,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = "হোয়াটসঅ্যাপ চ্যাট",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            Button(
+              onClick = {
+                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${member.phone.trim()}"))
+                runCatching { context.startActivity(dialIntent) }
+              },
+              enabled = member.phone.isNotBlank(),
+              modifier = Modifier.weight(1f).height(50.dp).testTag("profile_direct_call_btn"),
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565D8)),
+              contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Call,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = "সরাসরি কল",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
 
-          Button(
+          OutlinedButton(
             onClick = {
-              val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${member.phone.trim()}"))
-              runCatching { context.startActivity(dialIntent) }
+              if (!isSharingIdCard) {
+                isSharingIdCard = true
+                scope.launch {
+                  val res =
+                    withContext(Dispatchers.IO) {
+                      shareMemberIdCardImage(context, member, createMemberIdCardBitmap(context, member))
+                    }
+                  isSharingIdCard = false
+                  if (res.isFailure) {
+                    Toast.makeText(context, "আইডি কার্ড শেয়ার করা যায়নি।", Toast.LENGTH_SHORT).show()
+                  }
+                }
+              }
             },
-            enabled = member.phone.isNotBlank(),
-            modifier = Modifier.weight(1f).height(50.dp).testTag("profile_direct_call_btn"),
+            enabled = !isSharingIdCard,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("profile_share_id_card_direct_btn"),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565D8)),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+            border = BorderStroke(1.dp, Color(0xFFD97706)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB45309)),
           ) {
             Icon(
-              imageVector = Icons.Filled.Call,
+              imageVector = Icons.Filled.Image,
               contentDescription = null,
               modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
             Text(
-              text = "সরাসরি কল",
+              text = if (isSharingIdCard) "পিকচার তৈরি হচ্ছে..." else "আইডি কার্ড পিকচার শেয়ার করুন",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -800,7 +750,22 @@ fun MemberIdCardDialog(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var idBitmap by remember(member.id, member.photoUri, member.updatedAt) { mutableStateOf<Bitmap?>(null) }
-  var isSharing by remember { mutableStateOf(false) }
+  var isWorking by remember { mutableStateOf(false) }
+
+  val safPngLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+      val bmp = idBitmap
+      if (uri != null && bmp != null) {
+        scope.launch {
+          isWorking = true
+          val res = withContext(Dispatchers.IO) { MembersImageExporter.writePngToUri(context, uri, bmp) }
+          isWorking = false
+          val msg =
+            if (res.isSuccess) "আইডি কার্ড পিকচার সংরক্ষিত হয়েছে।" else "সংরক্ষণ করা যায়নি।"
+          Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
 
   LaunchedEffect(member) {
     idBitmap = withContext(Dispatchers.Default) { createMemberIdCardBitmap(context, member) }
@@ -865,63 +830,112 @@ fun MemberIdCardDialog(
           }
         }
 
-        Button(
-          onClick = {
-            if (!isSharing) {
-              isSharing = true
-              scope.launch {
-                val res =
-                  withContext(Dispatchers.IO) {
-                    runCatching {
-                      val bmp = idBitmap ?: createMemberIdCardBitmap(context, member)
-                      val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-                      val safeCode = member.memberCode.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "id" }
-                      val file = File(dir, "Member_ID_${safeCode}.png")
-                      FileOutputStream(file).use { out ->
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedButton(
+            onClick = {
+              val bmp = idBitmap ?: return@OutlinedButton
+              if (!isWorking) {
+                val safeCode =
+                  member.memberCode.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "id" }
+                val fileName = "Hirapara_ID_${safeCode}.png"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                  isWorking = true
+                  scope.launch {
+                    val res =
+                      withContext(Dispatchers.IO) {
+                        MembersImageExporter.savePngToGallery(context, bmp, fileName)
                       }
-                      val uri =
-                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                      val shareIntent =
-                        Intent(Intent.ACTION_SEND).apply {
-                          type = "image/png"
-                          putExtra(Intent.EXTRA_STREAM, uri)
-                          putExtra(
-                            Intent.EXTRA_TEXT,
-                            "হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশন — সদস্য আইডি কার্ড (${member.memberCode}: ${member.fullName})",
-                          )
-                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                      val chooser = Intent.createChooser(shareIntent, "আইডি কার্ড শেয়ার করুন")
-                      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                      context.startActivity(chooser)
+                    isWorking = false
+                    if (res.isSuccess) {
+                      Toast.makeText(
+                        context,
+                        res.getOrDefault("গ্যালারিতে সংরক্ষিত হয়েছে।"),
+                        Toast.LENGTH_LONG,
+                      ).show()
+                    } else {
+                      safPngLauncher.launch(fileName)
                     }
                   }
-                isSharing = false
-                if (res.isFailure) {
-                  Toast.makeText(context, "আইডি কার্ড শেয়ার করা যায়নি।", Toast.LENGTH_SHORT).show()
+                } else {
+                  safPngLauncher.launch(fileName)
                 }
               }
-            }
-          },
-          enabled = !isSharing,
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("share_id_card_btn"),
-          shape = RoundedCornerShape(14.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-        ) {
-          Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(8.dp))
-          Text(
-            text = if (isSharing) "তৈরি হচ্ছে..." else "হোয়াটসঅ্যাপ / সোশ্যাল মিডিয়ায় শেয়ার করুন",
-            fontWeight = FontWeight.Bold,
-          )
+            },
+            enabled = idBitmap != null && !isWorking,
+            modifier = Modifier.weight(1f).height(48.dp).testTag("save_id_card_btn"),
+            shape = RoundedCornerShape(14.dp),
+          ) {
+            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("সেভ করুন", fontWeight = FontWeight.SemiBold)
+          }
+
+          Button(
+            onClick = {
+              val bmp = idBitmap ?: return@Button
+              if (!isWorking) {
+                isWorking = true
+                scope.launch {
+                  val res =
+                    withContext(Dispatchers.IO) {
+                      shareMemberIdCardImage(context, member, bmp)
+                    }
+                  isWorking = false
+                  if (res.isFailure) {
+                    Toast.makeText(context, "আইডি কার্ড শেয়ার করা যায়নি।", Toast.LENGTH_SHORT).show()
+                  }
+                }
+              }
+            },
+            enabled = idBitmap != null && !isWorking,
+            modifier = Modifier.weight(1f).height(48.dp).testTag("share_id_card_btn"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+          ) {
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = if (isWorking) "তৈরি হচ্ছে..." else "পিকচার শেয়ার",
+              fontWeight = FontWeight.Bold,
+            )
+          }
         }
       }
     }
   }
 }
 
-private fun createMemberIdCardBitmap(context: Context, member: Member): Bitmap {
+fun shareMemberIdCardImage(
+  context: Context,
+  member: Member,
+  bitmap: Bitmap,
+): Result<Unit> = runCatching {
+  val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
+  val safeCode = member.memberCode.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "id" }
+  val file = File(dir, "Member_ID_${safeCode}.png")
+  FileOutputStream(file).use { out ->
+    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+  }
+  val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+  val shareIntent =
+    Intent(Intent.ACTION_SEND).apply {
+      type = "image/png"
+      putExtra(Intent.EXTRA_STREAM, uri)
+      putExtra(
+        Intent.EXTRA_TEXT,
+        "হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশন — সদস্য আইডি কার্ড (${member.memberCode}: ${member.fullName})",
+      )
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+  val chooser = Intent.createChooser(shareIntent, "আইডি কার্ড পিকচার শেয়ার করুন")
+  chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  context.startActivity(chooser)
+}
+
+fun createMemberIdCardBitmap(context: Context, member: Member): Bitmap {
   val width = 1200
   val height = 740
   val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -975,7 +989,7 @@ private fun createMemberIdCardBitmap(context: Context, member: Member): Bitmap {
     this.typeface = typeface
   }
   canvas.drawText("হীরাপাড়া প্রবাসী মানব কল্যাণ ফাউন্ডেশন", 200f, 86f, orgTitlePaint)
-  canvas.drawText("অফিসিয়াল সদস্য পরিচয়পত্র • স্থাপিত: ২০২৫ • মুছাপুর, সন্দ্বীপ", 200f, 130f, orgSubPaint)
+  canvas.drawText("অফিসিয়াল সদস্য পরিচয়পত্র • স্থাপিত: ২০২৫ • সন্দ্বীপ, চট্টগ্রাম", 200f, 130f, orgSubPaint)
 
   // Member Code Badge in header
   val codeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1056,9 +1070,8 @@ private fun createMemberIdCardBitmap(context: Context, member: Member): Bitmap {
     if (member.city.isNotBlank()) append(" (${member.city})")
     append("\nগ্রাম/এলাকা: ${member.villageArea.ifBlank { "হীরাপাড়া, সন্দ্বীপ" }}")
     if (member.fatherName.isNotBlank()) append("\nপিতা: ${member.fatherName}")
+    if (member.houseName.isNotBlank()) append("\nবাড়ি: ${member.houseName}")
     append("\nফোন/হোয়াটসঅ্যাপ: ${member.phone.ifBlank { "উল্লেখ নেই" }}")
-    if (member.bloodGroup.isNotBlank()) append("   •   রক্তের গ্রুপ: ${member.bloodGroup}")
-    if (member.emergencyContact.isNotBlank()) append("\nজরুরি যোগাযোগ: ${member.emergencyContact}")
   }
   val layout =
     StaticLayout.Builder.obtain(detailsText, 0, detailsText.length, detailPaint, 790)

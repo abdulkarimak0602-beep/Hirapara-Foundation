@@ -12,6 +12,7 @@ import com.example.data.model.FoundationLabels
 import com.example.data.model.Member
 import com.example.ui.components.aggregateAidContributions
 import com.example.ui.components.countryFlagEmoji
+import com.example.ui.components.createMemberIdCardBitmap
 import com.example.util.AidCaseImageExporter
 import com.example.util.AppUpdateChecker
 import com.example.util.MemberSearchHelper
@@ -350,6 +351,10 @@ class FoundationDatabaseTest {
     val aidBitmap = AidCaseImageExporter.createAidCaseBitmap(context, targetAid, targetContributions)
     assertEquals(AidCaseImageExporter.IMAGE_WIDTH, aidBitmap.width)
     assertTrue(aidBitmap.height >= 680)
+
+    val idCardBitmap = createMemberIdCardBitmap(context, members.first())
+    assertEquals(1200, idCardBitmap.width)
+    assertEquals(740, idCardBitmap.height)
   }
 
   @Test
